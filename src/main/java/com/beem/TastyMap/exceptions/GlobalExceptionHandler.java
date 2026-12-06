@@ -1,11 +1,15 @@
 package com.beem.TastyMap.exceptions;
 
+import org.apache.catalina.connector.ClientAbortException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 import java.lang.Exception;
 import java.util.LinkedHashMap;
@@ -14,6 +18,8 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(CustomExceptions.UserAlreadyExistsException.class)
     public ResponseEntity<ErrorResponse> handleUserExists(CustomExceptions.UserAlreadyExistsException ex) {
@@ -85,6 +91,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneralExceptions(Exception ex) {
+        log.error("Beklenmedik sunucu hatası", ex);
+        //Buradaki hata mesajı istemciye döndürlmemesi lazım gelecekte düzeltilmesi lazım
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("Beklenmedik bir sunucu hatası oluştu."+ ex));
     }
@@ -102,6 +110,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(CustomExceptions.TooManyRequestsException.class)
     public ResponseEntity<?> handleTooManyRequests(CustomExceptions.TooManyRequestsException ex) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(ex.getMessage());
+    }
+
+    @ExceptionHandler({
+            AsyncRequestNotUsableException.class,
+            ClientAbortException.class
+    })
+    public void handleClientDisconnect(Exception ex) {
+        log.debug("İstemci bağlantıyı kapattı: {}", ex.getMessage());
     }
 
 }

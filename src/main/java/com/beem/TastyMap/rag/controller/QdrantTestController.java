@@ -198,6 +198,7 @@ public class QdrantTestController {
     ) {
         UserQueryEvent event = new UserQueryEvent(
                 UUID.randomUUID().toString(),
+                UUID.randomUUID().toString(),
                 1L,
                 query,
                 lat,

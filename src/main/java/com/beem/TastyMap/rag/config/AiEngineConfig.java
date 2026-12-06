@@ -2,6 +2,7 @@ package com.beem.TastyMap.rag.config;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.netty.resolver.DefaultAddressResolverGroup;
 import io.qdrant.client.QdrantClient;
 import io.qdrant.client.QdrantGrpcClient;
 import org.springframework.ai.chat.client.ChatClient;
@@ -20,9 +21,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
 
 @Configuration
 public class AiEngineConfig {
@@ -142,7 +145,7 @@ public class AiEngineConfig {
                 });
 
         // 4. parametre olarak WebClient.builder() ekliyoruz:
-        return new OpenAiApi(groqBaseUrl, groqApiKey, customClientBuilder, WebClient.builder());
+        return new OpenAiApi(groqBaseUrl, groqApiKey, customClientBuilder, osDnsWebClientBuilder());
     }
 
     @Bean(name = "groqChatModel")
@@ -172,7 +175,7 @@ public class AiEngineConfig {
                     converters.add(0, converter);
                 });
 
-        return new OpenAiApi(evrenBaseUrl, evrenApiKey, customClientBuilder, WebClient.builder());
+        return new OpenAiApi(evrenBaseUrl, evrenApiKey, customClientBuilder, osDnsWebClientBuilder());
     }
 
     @Bean(name = "evrenChatModel")
@@ -278,5 +281,12 @@ public class AiEngineConfig {
                 .withTopP(0.85f)
                 .withRepeatPenalty(1.15f)
                 .withNumCtx(2048);
+    }
+
+    private WebClient.Builder osDnsWebClientBuilder() {
+        HttpClient httpClient = HttpClient.create()
+                .resolver(DefaultAddressResolverGroup.INSTANCE);
+        return WebClient.builder()
+                .clientConnector(new ReactorClientHttpConnector(httpClient));
     }
 }

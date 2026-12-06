@@ -53,6 +53,7 @@ public class RecommendationController {
 
         UserQueryEvent event = new UserQueryEvent(
                 request.sessionId(),
+                request.clientMessageId(),
                 myId,
                 request.query(),
                 request.latitude(),

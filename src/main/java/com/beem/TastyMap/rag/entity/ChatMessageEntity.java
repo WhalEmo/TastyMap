@@ -22,6 +22,9 @@ public class ChatMessageEntity {
     @JoinColumn(name = "session_id", nullable = false, foreignKey = @ForeignKey(name = "fk_chat_messages_session"))
     private ChatSessionEntity session;
 
+    @Column(name = "client_message_id", length = 64)
+    private String clientMessageId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
     private MessageRole role; // USER, ASSISTANT
@@ -41,8 +44,9 @@ public class ChatMessageEntity {
 
     public ChatMessageEntity() {}
 
-    public ChatMessageEntity(ChatSessionEntity session, MessageRole role, String content, Map<String, Object> metadata) {
+    public ChatMessageEntity(ChatSessionEntity session, String clientMessageId, MessageRole role, String content, Map<String, Object> metadata) {
         this.session = session;
+        this.clientMessageId = clientMessageId;
         this.role = role;
         this.content = content;
         this.metadata = (metadata != null) ? metadata : Collections.emptyMap();
@@ -103,5 +107,13 @@ public class ChatMessageEntity {
 
     public void setTokenUsage(AiTokenUsageEntity tokenUsage) {
         this.tokenUsage = tokenUsage;
+    }
+
+    public String getClientMessageId() {
+        return clientMessageId;
+    }
+
+    public void setClientMessageId(String clientMessageId) {
+        this.clientMessageId = clientMessageId;
     }
 }

@@ -101,7 +101,10 @@ public class ChatMemoryManager {
      * Oturumun son mesajlarını kronolojik sırayla döner.
      * Cache-Aside: Önce Redis'e bakar, yoksa MySQL'den çekip Redis'i ısıtır (Warm-up).
      */
-    public List<ChatHistoryMessage> getRecentMessages(String sessionId) {
+    public List<ChatHistoryMessage> getRecentMessages(String sessionId, boolean isNewSession) {
+        if (isNewSession || sessionId == null || sessionId.isBlank()) {
+            return Collections.emptyList();
+        }
         String key = getRedisKey(sessionId);
 
         // 1. Sıcak Katman (Redis) Kontrolü
@@ -143,6 +146,7 @@ public class ChatMemoryManager {
     @Transactional
     public ChatMessageEntity recordAssistantMessage(
             String sessionId,
+            String clientMessageId,
             Long userId,
             String content,
             List<RestaurantMetadata> places
@@ -151,25 +155,52 @@ public class ChatMemoryManager {
                 ? Map.of("presentedPlaces", places)
                 : Collections.emptyMap();
 
-        return recordMessage(sessionId, userId, MessageRole.ASSISTANT, content, metadata);
+        return recordMessage(sessionId, clientMessageId, userId, MessageRole.ASSISTANT, content, metadata);
     }
 
-    /**
-     * Mesajı hem Redis sıcak önbelleğine hem de MySQL kalıcı tablosuna işler.
-     */
-    public void recordMessage(String sessionId, Long userId, MessageRole role, String content) {
-        recordMessage(sessionId, userId, role, content, Collections.emptyMap());
+    public List<RestaurantMetadata> extractPlacesFromMessage(ChatMessageEntity entity) {
+        if (entity == null || entity.getMetadata() == null) {
+            return Collections.emptyList();
+        }
+        Object placesObj = entity.getMetadata().get("presentedPlaces");
+        if (placesObj == null) {
+            return Collections.emptyList();
+        }
+        try {
+            return objectMapper.convertValue(
+                    placesObj,
+                    new TypeReference<List<RestaurantMetadata>>() {}
+            );
+        } catch (Exception e) {
+            log.warn("[extractPlacesFromMessage] parse hatası: {}", e.getMessage());
+            return Collections.emptyList();
+        }
     }
 
     /**
      * Metadata destekli aşırı yüklenmiş (overloaded) kayıt metodu.
      */
     @Transactional
-    public ChatMessageEntity recordMessage(String sessionId, Long userId, MessageRole role, String content, Map<String, Object> metadata) {
+    public ChatMessageEntity recordMessage(
+            String sessionId,
+            String clientMessageId,
+            Long userId,
+            MessageRole role,
+            String content,
+            Map<String, Object> metadata
+    ) {
+        if (role == MessageRole.USER && clientMessageId != null && !clientMessageId.isBlank()) {
+            Optional<ChatMessageEntity> existingUserMsg =
+                    messageRepo.findByClientMessageIdAndRole(clientMessageId, MessageRole.USER);
+            if (existingUserMsg.isPresent()) {
+                return existingUserMsg.get();
+            }
+        }
+
         Instant now = Instant.now();
         Map<String, Object> safeMeta = metadata != null ? metadata : Collections.emptyMap();
 
-        ChatMessageEntity savedEntity = saveToDatabase(sessionId, userId, role, content, safeMeta);
+        ChatMessageEntity savedEntity = saveToDatabase(sessionId, clientMessageId, userId, role, content, safeMeta);
 
         // 1. Redis'e Yaz (Sliding Window & TTL)
         String key = getRedisKey(sessionId);
@@ -185,7 +216,14 @@ public class ChatMemoryManager {
         return savedEntity;
     }
 
-    private ChatMessageEntity saveToDatabase(String sessionId, Long userId, MessageRole role, String content, Map<String, Object> metadata) {
+    private ChatMessageEntity saveToDatabase(
+            String sessionId,
+            String clientMessageId,
+            Long userId,
+            MessageRole role,
+            String content,
+            Map<String, Object> metadata
+    ) {
         ChatSessionEntity session = sessionRepo.findById(sessionId).orElseGet(() -> {
             String cleanTitle = (content != null) ? content.replaceAll("\\s+", " ").trim() : "";
             String title = cleanTitle.isBlank() ? "Yeni Sohbet" :
@@ -195,7 +233,12 @@ public class ChatMemoryManager {
             newSession.setId(sessionId);
             return sessionRepo.saveAndFlush(newSession);
         });
-        ChatMessageEntity messageEntity = new ChatMessageEntity(session, role, content, metadata);
+        ChatMessageEntity messageEntity = new ChatMessageEntity(session, clientMessageId, role, content, metadata);
         return messageRepo.saveAndFlush(messageEntity);
+    }
+
+    public Optional<ChatMessageEntity> findAssistantMessageByClientMessageId(String clientMessageId) {
+        if (clientMessageId == null || clientMessageId.isBlank()) return Optional.empty();
+        return messageRepo.findByClientMessageIdAndRole(clientMessageId, MessageRole.ASSISTANT);
     }
 }

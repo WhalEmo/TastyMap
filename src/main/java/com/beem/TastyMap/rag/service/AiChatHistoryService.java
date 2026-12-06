@@ -5,6 +5,7 @@ import com.beem.TastyMap.maps.repository.PlaceRepo;
 import com.beem.TastyMap.rag.data.document.RestaurantMetadata;
 import com.beem.TastyMap.rag.data.enums.MessageRole;
 import com.beem.TastyMap.rag.data.response.AiChatMessageResponse;
+import com.beem.TastyMap.rag.data.response.AiChatMessagesPageResponse;
 import com.beem.TastyMap.rag.data.response.AiSessionSummaryResponse;
 import com.beem.TastyMap.rag.data.response.HydratedPlaceCardDto;
 import com.beem.TastyMap.rag.entity.ChatMessageEntity;
@@ -48,17 +49,33 @@ public class AiChatHistoryService {
         return sessionRepository.findSessionsByUserId(userId, pageable);
     }
 
-    // 2. Querydsl Join ile Güvenlik + Mesaj Çekimi + Hydration
     @Transactional(readOnly = true)
-    public List<AiChatMessageResponse> getSessionMessages(String sessionId, Long userId) {
-        List<ChatMessageEntity> messages = messageRepository.findMessagesBySessionAndUser(sessionId, userId);
+    public AiChatMessagesPageResponse getSessionMessages(
+            String sessionId,
+            Long userId,
+            Long beforeId,
+            int size
+    ) {
+        int safeSize = Math.min(Math.max(size, 1), 50);
+
+        List<ChatMessageEntity> messages = messageRepository.findMessagesBySessionAndUser(
+                sessionId, userId, beforeId, safeSize + 1
+        );
         if (messages.isEmpty()) {
-            return Collections.emptyList();
+            return AiChatMessagesPageResponse.empty();
         }
+
+        boolean hasMore = messages.size() > safeSize;
+
+        List<ChatMessageEntity> pageMessages = new ArrayList<>(
+                hasMore ? messages.subList(0, safeSize) : messages
+        );
+
+        Collections.reverse(pageMessages);
 
         // Tüm asistan mesajlarındaki mekan ID'lerini topla (N+1 engelleme)
         Set<Long> allPlaceDbIds = new HashSet<>();
-        for (ChatMessageEntity msg : messages) {
+        for (ChatMessageEntity msg : pageMessages) {
             if (msg.getRole() == MessageRole.ASSISTANT && msg.getMetadata() != null) {
                 List<RestaurantMetadata> metadataList = extractPresentedPlaces(msg.getMetadata());
                 for (RestaurantMetadata metadata : metadataList) {
@@ -69,12 +86,19 @@ public class AiChatHistoryService {
             }
         }
 
-        // Querydsl ile mekanları tek sorguda çek ve Map yap
         Map<Long, PlaceEntity> livePlacesMap = placeRepository.findHydrationPlacesByIds(allPlaceDbIds);
 
-        return messages.stream()
+        List<AiChatMessageResponse> messageResponses = pageMessages.stream()
                 .map(msg -> mapToHydratedResponse(msg, livePlacesMap))
                 .toList();
+
+        Long nextBeforeId = hasMore ? pageMessages.get(0).getId() : null;
+
+        return new AiChatMessagesPageResponse(
+                messageResponses,
+                hasMore,
+                nextBeforeId
+        );
     }
 
     @Transactional

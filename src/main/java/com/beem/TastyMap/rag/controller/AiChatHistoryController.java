@@ -1,6 +1,7 @@
 package com.beem.TastyMap.rag.controller;
 
 import com.beem.TastyMap.rag.data.response.AiChatMessageResponse;
+import com.beem.TastyMap.rag.data.response.AiChatMessagesPageResponse;
 import com.beem.TastyMap.rag.data.response.AiSessionSummaryResponse;
 import com.beem.TastyMap.rag.service.AiChatHistoryService;
 import org.springframework.data.domain.Pageable;
@@ -23,10 +24,6 @@ public class AiChatHistoryController {
         this.chatHistoryService = chatHistoryService;
     }
 
-    /**
-     * Sol panel için kullanıcının geçmiş sohbet oturumlarını sayfalı (Slice) döner.
-     * Örnek istek: GET /api/v1/ai/sessions?page=0&size=20
-     */
     @GetMapping
     public ResponseEntity<Slice<AiSessionSummaryResponse>> getSessions(
             @PageableDefault(size = 20, sort = "updatedAt", direction = Sort.Direction.DESC) Pageable pageable,
@@ -36,23 +33,17 @@ public class AiChatHistoryController {
         return ResponseEntity.ok(chatHistoryService.getUserSessions(userId, pageable));
     }
 
-    /**
-     * Tıklanan bir oturumun tüm mesajlarını ve canlı zenginleştirilmiş (hydrated) mekan kartlarını getirir.
-     * Örnek istek: GET /api/v1/ai/sessions/{sessionId}/messages
-     */
     @GetMapping("/{sessionId}/messages")
-    public ResponseEntity<List<AiChatMessageResponse>> getSessionMessages(
+    public ResponseEntity<AiChatMessagesPageResponse> getSessionMessages(
             @PathVariable String sessionId,
+            @RequestParam(required = false) Long beforeId,
+            @RequestParam(defaultValue = "20") int size,
             Authentication authentication
     ) {
         Long userId = resolveUserId(authentication);
-        return ResponseEntity.ok(chatHistoryService.getSessionMessages(sessionId, userId));
+        return ResponseEntity.ok(chatHistoryService.getSessionMessages(sessionId, userId, beforeId, size));
     }
 
-    /**
-     * Oturumu ve ona bağlı mesajları veritabanından tamamen siler.
-     * Örnek istek: DELETE /api/v1/ai/sessions/{sessionId}
-     */
     @DeleteMapping("/{sessionId}")
     public ResponseEntity<Void> deleteSession(
             @PathVariable String sessionId,

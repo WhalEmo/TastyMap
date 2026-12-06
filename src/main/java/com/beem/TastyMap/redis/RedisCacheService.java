@@ -170,4 +170,35 @@ public class RedisCacheService {
         }
     }
 
+    public void publish(String topic, Object payload) {
+        try {
+            String message = (payload instanceof String s)
+                    ? s
+                    : objectMapper.writeValueAsString(payload);
+            redis.convertAndSend(topic, message);
+        } catch (Exception e) {
+            log.error("Redis PUBLISH hatası (topic: {}): {}", topic, e.getMessage());
+        }
+    }
+
+    public void appendRawString(String key, String chunk, long ttlSeconds) {
+        if (chunk == null || chunk.isEmpty()) return;
+        try {
+            redis.opsForValue().append(key, chunk);
+            redis.expire(key, Duration.ofSeconds(ttlSeconds));
+        } catch (Exception e) {
+            log.warn("Redis APPEND hatası (key: {}): {}", key, e.getMessage());
+        }
+    }
+
+    public String getRawString(String key) {
+        try {
+            String value = redis.opsForValue().get(key);
+            return value != null ? value : "";
+        } catch (Exception e) {
+            log.warn("Redis GET (raw) hatası (key: {}): {}", key, e.getMessage());
+            return "";
+        }
+    }
+
 }
