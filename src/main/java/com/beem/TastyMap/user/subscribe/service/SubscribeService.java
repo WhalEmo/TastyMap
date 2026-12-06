@@ -163,12 +163,7 @@ public class SubscribeService {
             subscribeRepo.delete(entity);
         }
 
-        socialNotificationService.updateNotification(
-                myId,
-                requesterId,
-                SocialNotificationType.FOLLOW_REQUEST,
-                NotificationActionStatus.REJECTED
-        );
+        socialNotificationService.deleteOutgoingFollowNotifications(requesterId, myId);
         return buildActionResult(myId, requesterId);
     }
 
@@ -264,7 +259,8 @@ public class SubscribeService {
 
         Map<String, String> payloadData = Map.of(
                 "type", isPending ? "FOLLOW_REQUEST" : "NEW_FOLLOWER",
-                "userId", senderId.toString()
+                "userId", senderId.toString(),
+                "username", senderUsername
         );
 
         FcmNotificationEvent event = new FcmNotificationEvent(
@@ -281,7 +277,8 @@ public class SubscribeService {
     private void sendAcceptNotification(Long targetUserId, String senderUsername, Long senderId) {
         Map<String, String> payloadData = Map.of(
                 "type", "FOLLOW_ACCEPTED",
-                "userId", senderId.toString()
+                "userId", senderId.toString(),
+                "username", senderUsername
         );
 
         FcmNotificationEvent event = new FcmNotificationEvent(

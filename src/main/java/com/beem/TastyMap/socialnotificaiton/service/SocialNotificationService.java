@@ -74,6 +74,14 @@ public class SocialNotificationService {
         );
         notificationRepo.deleteDirectionalFollowNotifications(actorId, recipientId, types);
     }
+    @Transactional
+    public void deleteFollowRequestNotification(Long actorId, Long recipientId) {
+        notificationRepo.deleteDirectionalFollowNotifications(
+                actorId,
+                recipientId,
+                List.of(SocialNotificationType.FOLLOW_REQUEST)
+        );
+    }
 
     @Transactional(readOnly = true)
     public boolean checkHasUnread(Long recipientId) {

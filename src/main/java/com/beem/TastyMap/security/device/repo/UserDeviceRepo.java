@@ -5,11 +5,16 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
 
 public interface UserDeviceRepo extends JpaRepository<UserDeviceEntity,Long> {
+    @Modifying
+    @Query("UPDATE UserDeviceEntity d SET d.fcmToken = null WHERE d.fcmToken = :token")
+    void clearFcmToken(@Param("token") String token);
+
     Optional<UserDeviceEntity>findByUser_IdAndDeviceId(Long userId, String deviceId);
 
     @Query("SELECT d.notificationsEnabled FROM UserDeviceEntity d WHERE d.user.id = :userId AND d.deviceId = :deviceId")

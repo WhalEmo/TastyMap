@@ -105,5 +105,8 @@ public class UserDeviceService {
         return userDeviceRepo.findNotificationPreference(userId, deviceId)
                 .orElse(true);
     }
-
+    @Transactional
+    public void clearFcmToken(String token) {
+        userDeviceRepo.clearFcmToken(token);
+    }
 }

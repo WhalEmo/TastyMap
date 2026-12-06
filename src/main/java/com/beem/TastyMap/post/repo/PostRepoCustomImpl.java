@@ -23,21 +23,19 @@ public class PostRepoCustomImpl implements PostRepoCustom {
     @Override
     public Page<PostGridResponseDTO> findUserGridPosts(Long targetUserId, Pageable pageable) {
         QPostEntity post = QPostEntity.postEntity;
-
-        // ElementCollection içindeki fotoğraflar için sanal yol
         StringPath photo = Expressions.stringPath("photo");
 
         List<PostGridResponseDTO> content = queryFactory
                 .select(Projections.constructor(PostGridResponseDTO.class,
                         post.id,
-                        photo.min(), // Fotoğraflardan ilkini/birini seçer (fotoğraf yoksa null döner)
+                        photo,
                         post.createdAt,
                         post.isPinned
                 ))
                 .from(post)
-                .leftJoin(post.photoUrls, photo) // Fotoğraf listesine LEFT JOIN atıyoruz
+                .leftJoin(post.photoUrls, photo)
+                .on(Expressions.numberTemplate(Integer.class, "index({0})", photo).eq(0))
                 .where(post.user.id.eq(targetUserId))
-                .groupBy(post.id, post.isPinned, post.createdAt) // Gruplama ekliyoruz
                 .orderBy(
                         post.isPinned.desc(),
                         post.createdAt.desc()

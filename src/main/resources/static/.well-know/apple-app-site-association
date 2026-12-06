@@ -4,8 +4,11 @@
     "details": [
       {
         "appID": "TEAM_ID.BUNDLE_ID",
-        "paths": ["org.beem.tastymap"]
-        //deeplınk acılacak url bu olcak
+        "paths": [
+          "/auth/verify*",
+          "/auth/resetPassword/validate*",
+          "/profile/*"
+        ]
       }
     ]
   }

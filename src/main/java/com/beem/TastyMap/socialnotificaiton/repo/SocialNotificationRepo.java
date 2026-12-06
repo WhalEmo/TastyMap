@@ -25,6 +25,7 @@ public interface SocialNotificationRepo extends JpaRepository<SocialNotification
             @Param("types") List<SocialNotificationType> types
     );
 
+
     @Modifying
     @Query("DELETE FROM SocialNotificationEntity n WHERE " +
             "((n.recipient.id = :userA AND n.actor.id = :userB) OR (n.recipient.id = :userB AND n.actor.id = :userA)) " +

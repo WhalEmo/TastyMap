@@ -27,9 +27,9 @@ public class PostEntity {
     @Column(length = 500)
     private String explanation;
 
-    // YENİ: Çoklu fotoğraf desteği için alt tablo eşleşmesi
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "post_photos", joinColumns = @JoinColumn(name = "post_id"))
+    @OrderColumn(name = "photo_order")
     @Column(name = "photo_url")
     private List<String> photoUrls = new ArrayList<>();
 

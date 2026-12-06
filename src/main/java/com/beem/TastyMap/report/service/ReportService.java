@@ -1,5 +1,6 @@
 package com.beem.TastyMap.report.service;
 
+import com.beem.TastyMap.exceptions.CustomExceptions;
 import com.beem.TastyMap.report.dto.CreateReportRequest;
 import com.beem.TastyMap.report.entity.Report;
 import com.beem.TastyMap.report.model.ReportStatus;
@@ -7,6 +8,7 @@ import com.beem.TastyMap.report.model.ReportTargetType;
 import com.beem.TastyMap.report.repository.ReportRepository;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +30,7 @@ public class ReportService {
     @Transactional
     public void createReport(Long reporterId, CreateReportRequest request) {
         if (request.targetType() == ReportTargetType.USER && reporterId.equals(request.targetId())) {
-            throw new IllegalArgumentException(getMessage("report.self.not.allowed"));
+            throw new CustomExceptions.BadRequestException(getMessage("report.self.not.allowed"));
         }
 
         boolean alreadyReported = reportRepository.existsByReporterIdAndTargetIdAndTargetTypeAndStatus(
@@ -39,10 +41,12 @@ public class ReportService {
         );
 
         if (alreadyReported) {
-            throw new IllegalStateException(getMessage("report.already.under.review"));
+            throw new CustomExceptions.AlreadyExistsException(getMessage("report.already.under.review"));
         }
 
-        String cleanDescription = request.description() != null ? request.description().trim() : null;
+        String cleanDescription = (request.description() != null && !request.description().isBlank())
+                ? request.description().trim()
+                : null;
 
         Report report = Report.builder()
                 .reporterId(reporterId)
@@ -53,6 +57,10 @@ public class ReportService {
                 .status(ReportStatus.PENDING)
                 .build();
 
-        reportRepository.save(report);
+        try {
+            reportRepository.saveAndFlush(report);
+        } catch (DataIntegrityViolationException e) {
+            throw new CustomExceptions.AlreadyExistsException(getMessage("report.already.under.review"));
+        }
     }
 }
