@@ -8,16 +8,11 @@ import com.beem.TastyMap.rag.data.enums.AiProvider;
 import com.beem.TastyMap.rag.data.enums.MessageRole;
 import com.beem.TastyMap.rag.data.enums.UserIntentAction;
 import com.beem.TastyMap.rag.data.event.UserQueryEvent;
-import com.beem.TastyMap.rag.data.response.AiStreamPayload;
-import com.beem.TastyMap.rag.data.response.HydratedPlaceCardDto;
-import com.beem.TastyMap.rag.data.response.StreamEventType;
-import com.beem.TastyMap.rag.data.response.QuotaFeedbackPayload;
+import com.beem.TastyMap.rag.data.response.*;
 import com.beem.TastyMap.rag.entity.ChatMessageEntity;
+import com.beem.TastyMap.rag.entity.ChatSessionEntity;
 import com.beem.TastyMap.rag.factory.AiProviderFactory;
-import com.beem.TastyMap.rag.service.AiQuotaService;
-import com.beem.TastyMap.rag.service.ChatMemoryManager;
-import com.beem.TastyMap.rag.service.RestaurantSearchService;
-import com.beem.TastyMap.rag.service.UserDataCollectorService;
+import com.beem.TastyMap.rag.service.*;
 import com.beem.TastyMap.rag.util.CostTracker;
 import com.beem.TastyMap.sse.SseEmitterManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -31,7 +26,6 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
@@ -50,6 +44,7 @@ public class  AiRecommendationV3{
 
     private final AiProviderFactory aiProviderFactory;
     private final AiQuotaService aiQuotaService;
+    private final AiIdempotencyService aiIdempotencyService;
     private final ChatMemoryManager chatMemoryManager;
     private final SseEmitterManager sseEmitterManager;
     private final RestaurantSearchService restaurantSearchService;
@@ -107,6 +102,7 @@ public class  AiRecommendationV3{
     public AiRecommendationV3(
             AiProviderFactory aiProviderFactory,
             AiQuotaService aiQuotaService,
+            AiIdempotencyService aiIdempotencyService,
             ChatMemoryManager chatMemoryManager,
             SseEmitterManager sseEmitterManager,
             RestaurantSearchService restaurantSearchService,
@@ -116,6 +112,7 @@ public class  AiRecommendationV3{
     ) {
         this.aiProviderFactory = aiProviderFactory;
         this.aiQuotaService = aiQuotaService;
+        this.aiIdempotencyService = aiIdempotencyService;
         this.chatMemoryManager = chatMemoryManager;
         this.sseEmitterManager = sseEmitterManager;
         this.restaurantSearchService = restaurantSearchService;
@@ -126,43 +123,72 @@ public class  AiRecommendationV3{
 
     public void processAiRequest(UserQueryEvent event) {
         Long userId = event.userId();
-        String sessionId = (event.sessionId() != null && !event.sessionId().isBlank())
-                ? event.sessionId()
+        boolean isNewSession = (event.sessionId() == null || event.sessionId().isBlank());
+        String sessionId = isNewSession ? UUID.randomUUID().toString() : event.sessionId();
+
+        String clientMessageId = (event.clientMessageId() != null && !event.clientMessageId().isBlank())
+                ? event.clientMessageId()
                 : UUID.randomUUID().toString();
 
-        long startTime = System.currentTimeMillis();
-        log.info("[V3 Worker] RAG İsteği Başladı -> User: {}, Session: {}, Query: '{}'", userId, sessionId, event.userQuery());
+        Optional<ChatMessageEntity> existingAnswer =
+                chatMemoryManager.findAssistantMessageByClientMessageId(clientMessageId);
 
-        if (!aiQuotaService.hasAvailableQuota(userId)) {
-            log.warn("⛔ [V3 Worker] Kullanıcı {} günlük AI kotasını doldurdu. İstek reddedildi.", userId);
-            notifyUser(userId, StreamEventType.ERROR, "Günlük AI arama kotanız doldu. Lütfen yarın tekrar deneyin.", false, 0);
+        if (existingAnswer.isPresent()) {
+            replayCompletedMessage(userId, existingAnswer.get());
             return;
         }
 
-        notifyUser(userId, StreamEventType.STATUS, "İsteğiniz inceleniyor", false, 0);
-
-        UserDataCollectorService.UserContextData userContext = userDataCollectorService.collectUserData(userId);
-        UserHealthProfile healthProfile = userContext.healthProfile();
-
-        List<ChatHistoryMessage> fullHistory = chatMemoryManager.getRecentMessages(sessionId);
-        recordUserMessage(sessionId, userId, event);
-
-        List<RestaurantMetadata> activePlaces = chatMemoryManager.extractLastPresentedPlaces(fullHistory);
-        Set<String> allPresentedIds = chatMemoryManager.extractAllPresentedIds(fullHistory);
-
-        List<RestaurantMetadata> newlyFoundPlaces = new ArrayList<>();
-        StringBuilder fullResponse = new StringBuilder();
-
-        AiProvider selectedProvider = (event.provider() != null && !event.provider().isBlank())
-                ? AiProvider.fromString(event.provider())
-                : aiProviderFactory.getDefaultProvider();
-        ChatClient client = aiProviderFactory.getClient(selectedProvider);
-
-        AtomicReference<String> activeModelName = new AtomicReference<>(selectedProvider.name().toLowerCase());
-        ExecutionTokenUsage intentTokens = new ExecutionTokenUsage();
-        ExecutionTokenUsage stage2Tokens = new ExecutionTokenUsage();
+        if (!aiIdempotencyService.tryAcquireLock(userId, clientMessageId)) {
+            log.info("🔗 [V3 Worker] Canlı akışa Redis üzerinden yeniden bağlanıldı -> User: {}, ClientMsgId: {}",
+                    userId, clientMessageId);
+            waitForInFlightAndReplay(userId, clientMessageId);
+            return;
+        }
 
         try {
+            long startTime = System.currentTimeMillis();
+            log.info("[V3 Worker] RAG İsteği Başladı -> User: {}, Session: {}, Query: '{}'", userId, sessionId, event.userQuery());
+
+            if (!aiQuotaService.hasAvailableQuota(userId)) {
+                log.warn("⛔ [V3 Worker] Kullanıcı {} günlük AI kotasını doldurdu. İstek reddedildi.", userId);
+                notifyUser(userId, StreamEventType.ERROR, "Günlük AI arama kotanız doldu. Lütfen yarın tekrar deneyin.", false, 0);
+                return;
+            }
+
+            UserDataCollectorService.UserContextData userContext = userDataCollectorService.collectUserData(userId);
+            UserHealthProfile healthProfile = userContext.healthProfile();
+
+            List<ChatHistoryMessage> fullHistory = chatMemoryManager.getRecentMessages(sessionId, isNewSession);
+            ChatMessageEntity savedUserMsg = recordUserMessage(sessionId, clientMessageId, userId, event);
+
+            if (isNewSession) {
+                ChatSessionEntity createdSession = savedUserMsg.getSession();
+                AiSessionSummaryResponse summaryDto = new AiSessionSummaryResponse(
+                        createdSession.getId(),
+                        createdSession.getTitle(),
+                        createdSession.getCreatedAt(),
+                        createdSession.getUpdatedAt()
+                );
+                sseEmitterManager.sendToUser(userId, false, StreamEventType.SESSION_CREATED.getEventName(), summaryDto);
+            }
+
+            notifyUser(userId, StreamEventType.STATUS, "İsteğiniz inceleniyor", false, 0);
+
+            List<RestaurantMetadata> activePlaces = chatMemoryManager.extractLastPresentedPlaces(fullHistory);
+            Set<String> allPresentedIds = chatMemoryManager.extractAllPresentedIds(fullHistory);
+
+            List<RestaurantMetadata> newlyFoundPlaces = new ArrayList<>();
+            StringBuilder fullResponse = new StringBuilder();
+
+            AiProvider selectedProvider = (event.provider() != null && !event.provider().isBlank())
+                    ? AiProvider.fromString(event.provider())
+                    : aiProviderFactory.getDefaultProvider();
+            ChatClient client = aiProviderFactory.getClient(selectedProvider);
+
+            AtomicReference<String> activeModelName = new AtomicReference<>(selectedProvider.name().toLowerCase());
+            ExecutionTokenUsage intentTokens = new ExecutionTokenUsage();
+            ExecutionTokenUsage stage2Tokens = new ExecutionTokenUsage();
+
             UserIntentAnalysis intent = analyzeUserIntent(client, event.userQuery(), healthProfile, activePlaces, intentTokens, activeModelName);
 
             switch (intent.action()) {
@@ -180,7 +206,7 @@ public class  AiRecommendationV3{
                     log.info("🔄 [Router] FETCH_MORE tetiklendi. Önceki mekanlar dışlanıyor.");
                     notifyUser(userId, StreamEventType.STATUS, "Alternatif mekanlar taranıyor", false, 0);
                     newlyFoundPlaces = executeSearchAndStream(
-                            client, event, sessionId, userId, intent.semanticQuery(), false, healthProfile,
+                            client, event, sessionId, clientMessageId, userId, intent.semanticQuery(), false, healthProfile,
                             allPresentedIds, fullResponse, stage2Tokens, activeModelName
                     );
                 }
@@ -191,7 +217,7 @@ public class  AiRecommendationV3{
                             : "Mekan bilgileri getiriliyor";
                     notifyUser(userId, StreamEventType.STATUS, targetLabel, false, 0);
                     newlyFoundPlaces = executeSearchAndStream(
-                            client, event, sessionId, userId, intent.semanticQuery(), true, healthProfile,
+                            client, event, sessionId, clientMessageId, userId, intent.semanticQuery(), true, healthProfile,
                             Collections.emptySet(), fullResponse, stage2Tokens, activeModelName
                     );
                 }
@@ -199,14 +225,14 @@ public class  AiRecommendationV3{
                     log.info("🔍 [Router] NEW_SEARCH tetiklendi: '{}'", intent.semanticQuery());
                     notifyUser(userId, StreamEventType.STATUS, "Çevrenizdeki mekanlar taranıyor", false, 0);
                     newlyFoundPlaces = executeSearchAndStream(
-                            client, event, sessionId, userId, intent.semanticQuery(), false, healthProfile,
+                            client, event, sessionId, clientMessageId, userId, intent.semanticQuery(), false, healthProfile,
                             Collections.emptySet(), fullResponse, stage2Tokens, activeModelName
                     );
                 }
             }
             
             ChatMessageEntity savedAssistantMessage = chatMemoryManager.recordAssistantMessage(
-                    sessionId, userId, fullResponse.toString(), newlyFoundPlaces
+                    sessionId, clientMessageId, userId, fullResponse.toString(), newlyFoundPlaces
             );
             Long messageId = (savedAssistantMessage != null) ? savedAssistantMessage.getId() : null;
 
@@ -255,6 +281,8 @@ public class  AiRecommendationV3{
         } catch (Exception e) {
             log.error("[V3 Worker] Kritik Hata: {}", e.getMessage(), e);
             notifyUser(userId, StreamEventType.ERROR, "Tavsiyeler hazırlanırken bir sorun oluştu.", false, 0);
+        } finally {
+            aiIdempotencyService.releaseLock(userId, clientMessageId);
         }
     }
 
@@ -315,6 +343,7 @@ public class  AiRecommendationV3{
             ChatClient client,
             UserQueryEvent event,
             String sessionId,
+            String clientMessageId,
             Long userId,
             String searchQuery,
             boolean isNamedEntity,
@@ -327,7 +356,7 @@ public class  AiRecommendationV3{
         String cleanQuery = (searchQuery != null && !searchQuery.isBlank()) ? searchQuery : event.userQuery();
 
         UserQueryEvent searchEvent = new UserQueryEvent(
-                sessionId, userId, cleanQuery, event.latitude(), event.longitude(),
+                sessionId, clientMessageId, userId, cleanQuery, event.latitude(), event.longitude(),
                 event.radiusKm() != null ? event.radiusKm() : DEFAULT_RADIUS_KM, event.ignoreHealthProfile(),
                 event.provider()
         );
@@ -482,13 +511,13 @@ public class  AiRecommendationV3{
     }
 
 
-    private void recordUserMessage(String sessionId, Long userId, UserQueryEvent event) {
+    private ChatMessageEntity recordUserMessage(String sessionId, String clientMessageId, Long userId, UserQueryEvent event) {
         Map<String, Object> userMeta = new HashMap<>();
         if (event.latitude() != null && event.longitude() != null) {
             userMeta.put("lat", event.latitude());
             userMeta.put("lon", event.longitude());
         }
-        chatMemoryManager.recordMessage(sessionId, userId, MessageRole.USER, event.userQuery(), userMeta);
+        return chatMemoryManager.recordMessage(sessionId, clientMessageId, userId, MessageRole.USER, event.userQuery(), userMeta);
     }
 
 
@@ -502,6 +531,70 @@ public class  AiRecommendationV3{
     private static class ExecutionTokenUsage {
         final AtomicLong inputTokens = new AtomicLong(0);
         final AtomicLong outputTokens = new AtomicLong(0);
+    }
+
+
+    private void waitForInFlightAndReplay(Long userId, String clientMessageId) {
+        notifyUser(userId, StreamEventType.STATUS, "Lütfen bekleyiniz, TastyAI yanıtınızı hazırlıyor...", false, 0);
+
+        long deadline = System.currentTimeMillis() + 40_000L;
+
+        while (System.currentTimeMillis() < deadline) {
+            // 1. Kullanıcı beklerken tekrar bağlantıyı kapattıysa thread'i boşuna tutma
+            if (!sseEmitterManager.isClientConnected(userId)) {
+                log.debug("🔌 [V3 Worker] Bekleyen istemci ayrıldı -> User: {}", userId);
+                return;
+            }
+
+            Optional<ChatMessageEntity> completed =
+                    chatMemoryManager.findAssistantMessageByClientMessageId(clientMessageId);
+            if (completed.isPresent()) {
+                replayCompletedMessage(userId, completed.get());
+                return;
+            }
+
+            if (!aiIdempotencyService.isLocked(userId, clientMessageId)) {
+                notifyUser(userId, StreamEventType.ERROR, "Yanıt hazırlanırken bir sorun oluştu, lütfen tekrar deneyin.", false, 0);
+                return;
+            }
+
+            try {
+                Thread.sleep(750L); // 750ms aralıkla kontrol (DB/Redis'i yormaz)
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+
+        notifyUser(userId, StreamEventType.ERROR, "Yanıt beklenenden uzun sürdü, lütfen tekrar deneyin.", false, 0);
+    }
+
+
+    private void replayCompletedMessage(Long userId, ChatMessageEntity savedAssistantMsg) {
+        ChatSessionEntity session = savedAssistantMsg.getSession();
+        if (session != null) {
+            AiSessionSummaryResponse summaryDto = new AiSessionSummaryResponse(
+                    session.getId(),
+                    session.getTitle(),
+                    session.getCreatedAt(),
+                    session.getUpdatedAt()
+            );
+            sseEmitterManager.sendToUser(userId, false, StreamEventType.SESSION_CREATED.getEventName(), summaryDto);
+        }
+
+        // Kayıtlı mesajın içindeki mekan snapshot'larını hydrate edip gönder
+        List<RestaurantMetadata> savedPlaces = chatMemoryManager.extractPlacesFromMessage(savedAssistantMsg);
+        if (!savedPlaces.isEmpty()) {
+            List<HydratedPlaceCardDto> hydratedCards = hydratePlaces(savedPlaces);
+            sseEmitterManager.sendToUser(userId, false, StreamEventType.PLACES.getEventName(), hydratedCards);
+        }
+
+        // Metni tek parça token olarak yolla ve akışı kapat
+        if (savedAssistantMsg.getContent() != null && !savedAssistantMsg.getContent().isBlank()) {
+            notifyUser(userId, StreamEventType.TOKEN, savedAssistantMsg.getContent(), false, 0);
+        }
+
+        notifyUser(userId, StreamEventType.COMPLETED, "", false, 0);
     }
 
 

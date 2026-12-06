@@ -3,6 +3,7 @@ package com.beem.TastyMap.rag.data.response;
 import java.util.Locale;
 
 public enum StreamEventType {
+    SESSION_CREATED("session_created", false),
     STATUS("status", false),
     TOKEN("token", false),
     PLACES("places", false),

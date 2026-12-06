@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 
 public record RecommendationReq(
         String sessionId,
+        String clientMessageId,
 
         @NotBlank(message = "Arama sorgusu boş olamaz")
         String query,

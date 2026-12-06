@@ -5,5 +5,11 @@ import com.beem.TastyMap.rag.entity.ChatMessageEntity;
 import java.util.List;
 
 public interface ChatMessageQueryRepository {
-    List<ChatMessageEntity> findMessagesBySessionAndUser(String sessionId, Long userId);
+    List<ChatMessageEntity> findMessagesBySessionAndUser(
+            String sessionId,
+            Long userId,
+            Long beforeId,
+            int limit
+    );
+
 }

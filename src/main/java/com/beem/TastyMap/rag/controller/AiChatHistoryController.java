@@ -1,6 +1,7 @@
 package com.beem.TastyMap.rag.controller;
 
 import com.beem.TastyMap.rag.data.response.AiChatMessageResponse;
+import com.beem.TastyMap.rag.data.response.AiChatMessagesPageResponse;
 import com.beem.TastyMap.rag.data.response.AiSessionSummaryResponse;
 import com.beem.TastyMap.rag.service.AiChatHistoryService;
 import org.springframework.data.domain.Pageable;
@@ -33,12 +34,14 @@ public class AiChatHistoryController {
     }
 
     @GetMapping("/{sessionId}/messages")
-    public ResponseEntity<List<AiChatMessageResponse>> getSessionMessages(
+    public ResponseEntity<AiChatMessagesPageResponse> getSessionMessages(
             @PathVariable String sessionId,
+            @RequestParam(required = false) Long beforeId,
+            @RequestParam(defaultValue = "20") int size,
             Authentication authentication
     ) {
         Long userId = resolveUserId(authentication);
-        return ResponseEntity.ok(chatHistoryService.getSessionMessages(sessionId, userId));
+        return ResponseEntity.ok(chatHistoryService.getSessionMessages(sessionId, userId, beforeId, size));
     }
 
     @DeleteMapping("/{sessionId}")
