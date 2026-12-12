@@ -135,7 +135,8 @@ public class GooglePlacesService {
                                         "opening_hours",
                                         "geometry",
                                         "reviews",
-                                        "formatted_address"
+                                        "formatted_address",
+                                        "address_components"
                                 )
                         )
                         .queryParam("language", "tr")

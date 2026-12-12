@@ -301,10 +301,10 @@ public class PlacesService {
 
         PlaceEntity entity = placeEntity.orElse(null);
 
-        if(entity == null){
-            return null;
-        }
-        else if(entity.getFormattedAddress() == null){
+        if (entity == null
+                || entity.getFormattedAddress() == null
+                || entity.getAddress() == null
+                || entity.getAddress().isEmpty()) {
             return null;
         }
 
@@ -454,7 +454,6 @@ public class PlacesService {
 
         newPlace.setGrid(gridEntity);
         newPlace = placeRepo.saveAndFlush(newPlace);
-
 
         syncPlaceContent(newPlace, details);
 

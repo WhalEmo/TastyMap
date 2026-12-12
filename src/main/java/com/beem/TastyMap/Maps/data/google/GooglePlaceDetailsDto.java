@@ -38,6 +38,9 @@ public class GooglePlaceDetailsDto {
     @JsonProperty("formatted_address")
     private String formattedAddress;
 
+    @JsonProperty("address_components")
+    private List<GoogleAddressComponentDto> addressComponents;
+
     // Getter & Setter
     public String getPlace_id() { return place_id; }
     public void setPlace_id(String place_id) { this.place_id = place_id; }
@@ -65,4 +68,6 @@ public class GooglePlaceDetailsDto {
     public void setReviews(List<Review> reviews) { this.reviews = reviews; }
     public String getFormattedAddress() { return formattedAddress; }
     public void setFormattedAddress(String formattedAddress) { this.formattedAddress = formattedAddress; }
+    public List<GoogleAddressComponentDto> getAddressComponents() { return addressComponents; }
+    public void setAddressComponents(List<GoogleAddressComponentDto> addressComponents) { this.addressComponents = addressComponents; }
 }
