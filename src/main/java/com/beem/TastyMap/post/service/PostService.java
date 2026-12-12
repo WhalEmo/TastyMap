@@ -76,7 +76,8 @@ public class PostService {
         place.setPlaceId(dto.getPlaceId());
         place.setCity(dto.getCity());
         place.setCategories(dto.getCategories());
-        place.setAveragePuan(dto.getAveragePoint());
+        place.setGoogleRating(dto.getGoogleRating());
+        place.setTastyMapRating(dto.getTastyMapRating());
         place.setDistrict(dto.getDistrict());
         place.setNeighbourhood(dto.getNeighbourhood());
         place.setPlaceName(dto.getPlaceName());
@@ -247,7 +248,8 @@ public class PostService {
             dto.setNeighbourhood(place.getNeighbourhood());
             dto.setLatitude(place.getLatitude());
             dto.setLongitude(place.getLongitude());
-            dto.setAveragePoint(place.getAveragePuan());
+            dto.setGoogleRating(place.getGoogleRating());
+            dto.setTastyMapRating(place.getTastyMapRating());
         }
 
         return dto;
@@ -280,7 +282,8 @@ public class PostService {
             dto.setNeighbourhood(place.getNeighbourhood());
             dto.setLatitude(place.getLatitude());
             dto.setLongitude(place.getLongitude());
-            dto.setAveragePoint(place.getAveragePuan());
+            dto.setGoogleRating(place.getGoogleRating());
+            dto.setTastyMapRating(place.getTastyMapRating());
         }
         return dto;
     }

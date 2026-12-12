@@ -31,9 +31,11 @@ public class VisitRepoCustomImpl implements VisitRepoCustom{
                         visit.placeEmbedded.city,
                         visit.placeEmbedded.district,
                         visit.placeEmbedded.neighbourhood,
+                        visit.placeEmbedded.formattedAddress,
                         visit.placeEmbedded.latitude,
                         visit.placeEmbedded.longitude,
-                        visit.placeEmbedded.averagePuan
+                        visit.placeEmbedded.tastyMapRating,
+                        visit.placeEmbedded.googleRating
                 ))
                 .from(visit)
                 .where(visit.user.id.eq(userId).and(visit.isDelete.isFalse()))

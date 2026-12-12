@@ -39,7 +39,6 @@ public class AiSummaryService {
             return new AiSummaryResponse(false, null);
         }
 
-
         String fullUrl = ollamaUrl + "/api/generate";
 
         Map<String, Object> requestBody = new HashMap<>();

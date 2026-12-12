@@ -66,8 +66,10 @@ public class VisitService {
         place.setNeighbourhood(dto.getNeighbourhood());
         place.setLatitude(dto.getLatitude());
         place.setLongitude(dto.getLongitude());
+        place.setFormattedAddress(dto.getFormattedAddress());
         place.setCategories(dto.getCategories());
-        place.setAveragePuan(dto.getAveragePoint());
+        place.setGoogleRating(dto.getGoogleRating());
+        place.setTastyMapRating(dto.getGoogleRating());
 
         visit.setPlaceEmbedded(place);
         visit.setCreatedAt(LocalDateTime.now());

@@ -17,6 +17,7 @@ public class PlaceEmbedded {
     private String district;
 
     private String neighbourhood;
+    private String formattedAddress;
 
     @Column(nullable = false)
     private Double latitude;
@@ -24,7 +25,9 @@ public class PlaceEmbedded {
     @Column(nullable = false)
     private Double longitude;
 
-    private Double averagePuan;
+    private Double tastyMapRating;
+    private Double googleRating;
+
 
     public String getPlaceId() {
         return placeId;
@@ -90,11 +93,27 @@ public class PlaceEmbedded {
         this.longitude = longitude;
     }
 
-    public Double getAveragePuan() {
-        return averagePuan;
+    public Double getTastyMapRating() {
+        return tastyMapRating;
     }
 
-    public void setAveragePuan(Double averagePuan) {
-        this.averagePuan = averagePuan;
+    public void setTastyMapRating(Double tastyMapRating) {
+        this.tastyMapRating = tastyMapRating;
+    }
+
+    public Double getGoogleRating() {
+        return googleRating;
+    }
+
+    public void setGoogleRating(Double googleRating) {
+        this.googleRating = googleRating;
+    }
+
+    public String getFormattedAddress() {
+        return formattedAddress;
+    }
+
+    public void setFormattedAddress(String formattedAddress) {
+        this.formattedAddress = formattedAddress;
     }
 }

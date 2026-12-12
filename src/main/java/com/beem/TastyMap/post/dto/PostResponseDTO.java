@@ -26,7 +26,8 @@ public class PostResponseDTO {
     private String neighbourhood;
     private double latitude;
     private double longitude;
-    private double averagePoint;
+    private Double tastyMapRating;
+    private Double googleRating;
     @JsonProperty("liked")
     private boolean isLiked;
     private int commentCount;
@@ -34,31 +35,6 @@ public class PostResponseDTO {
     private boolean isPinned;
 
     public PostResponseDTO() {
-    }
-
-    public PostResponseDTO(boolean commentEnabled, Long postId, String explanation, List<String> photoUrl, int likeCount, LocalDateTime createdAt, LocalDateTime updateDate, Long userId, String username, String profilePhotoUrl, String placeId, String placeName, String categories, String city, String district, String neighbourhood, double latitude, double longitude, double averagePoint, boolean isLiked, int commentCount, boolean isPinned) {
-        this.commentEnabled=commentEnabled;
-        this.postId = postId;
-        this.explanation = explanation;
-        this.photoUrl = photoUrl;
-        this.likeCount = likeCount;
-        this.createdAt = createdAt;
-        this.updateDate = updateDate;
-        this.userId = userId;
-        this.username = username;
-        this.profilePhotoUrl = profilePhotoUrl;
-        this.placeId = placeId;
-        this.placeName = placeName;
-        this.categories = categories;
-        this.city = city;
-        this.district = district;
-        this.neighbourhood = neighbourhood;
-        this.latitude = latitude;
-        this.longitude = longitude;
-        this.averagePoint = averagePoint;
-        this.isLiked=isLiked;
-        this.commentCount=commentCount;
-        this.isPinned = isPinned;
     }
 
     public boolean isCommentEnabled() {
@@ -84,7 +60,6 @@ public class PostResponseDTO {
     public void setExplanation(String explanation) {
         this.explanation = explanation;
     }
-
 
     public List<String> getPhotoUrl() {
         return photoUrl;
@@ -206,20 +181,26 @@ public class PostResponseDTO {
         this.longitude = longitude;
     }
 
-    public double getAveragePoint() {
-        return averagePoint;
+    public Double getTastyMapRating() {
+        return tastyMapRating;
     }
 
-    public void setAveragePoint(double averagePoint) {
-        this.averagePoint = averagePoint;
+    public void setTastyMapRating(Double tastyMapRating) {
+        this.tastyMapRating = tastyMapRating;
     }
 
-    @JsonProperty("liked")
+    public Double getGoogleRating() {
+        return googleRating;
+    }
+
+    public void setGoogleRating(Double googleRating) {
+        this.googleRating = googleRating;
+    }
+
     public boolean isLiked() {
         return isLiked;
     }
 
-    @JsonProperty("liked")
     public void setLiked(boolean liked) {
         isLiked = liked;
     }

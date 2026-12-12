@@ -14,11 +14,13 @@ public class VisitResponseDTO {
     private String city;
     private String district;
     private String neighbourhood;
+    private String formattedAddress;
     private double latitude;
     private double longitude;
-    private double averagePoint;
+    private Double tastyMapRating;
+    private Double googleRating;
 
-    public VisitResponseDTO(Long visitId, LocalDateTime createdAt, String placeId, String placeName, String categories, String city, String district, String neighbourhood, double latitude, double longitude, double averagePoint) {
+    public VisitResponseDTO(Long visitId, LocalDateTime createdAt, String placeId, String placeName, String categories, String city, String district, String neighbourhood, double latitude, double longitude, Double tastyMapRating, Double googleRating) {
         this.visitId = visitId;
         this.createdAt = createdAt;
         this.placeId = placeId;
@@ -29,7 +31,8 @@ public class VisitResponseDTO {
         this.neighbourhood = neighbourhood;
         this.latitude = latitude;
         this.longitude = longitude;
-        this.averagePoint = averagePoint;
+        this.tastyMapRating = tastyMapRating;
+        this.googleRating = googleRating;
     }
 
     public VisitResponseDTO(VisitEntity entity) {
@@ -41,9 +44,11 @@ public class VisitResponseDTO {
         this.city = entity.getPlaceEmbedded().getCity();
         this.district = entity.getPlaceEmbedded().getDistrict();
         this.neighbourhood = entity.getPlaceEmbedded().getNeighbourhood();
+        this.formattedAddress = entity.getPlaceEmbedded().getFormattedAddress();
         this.latitude = entity.getPlaceEmbedded().getLatitude();
         this.longitude = entity.getPlaceEmbedded().getLongitude();
-        this.averagePoint = entity.getPlaceEmbedded().getAveragePuan();
+        this.tastyMapRating = entity.getPlaceEmbedded().getTastyMapRating();
+        this.googleRating = entity.getPlaceEmbedded().getGoogleRating();
     }
 
     public Long getVisitId() {
@@ -126,13 +131,27 @@ public class VisitResponseDTO {
         this.longitude = longitude;
     }
 
-    public double getAveragePoint() {
-        return averagePoint;
+    public Double getTastyMapRating() {
+        return tastyMapRating;
     }
 
-    public void setAveragePoint(double averagePoint) {
-        this.averagePoint = averagePoint;
+    public void setTastyMapRating(Double tastyMapRating) {
+        this.tastyMapRating = tastyMapRating;
     }
 
+    public Double getGoogleRating() {
+        return googleRating;
+    }
 
+    public void setGoogleRating(Double googleRating) {
+        this.googleRating = googleRating;
+    }
+
+    public String getFormattedAddress() {
+        return formattedAddress;
+    }
+
+    public void setFormattedAddress(String formattedAddress) {
+        this.formattedAddress = formattedAddress;
+    }
 }

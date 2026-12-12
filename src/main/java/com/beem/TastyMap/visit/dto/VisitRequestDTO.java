@@ -7,9 +7,11 @@ public class VisitRequestDTO {
     private String city;
     private String district;
     private String neighbourhood;
+    private String formattedAddress;
     private Double latitude;
     private Double longitude;
-    private Double averagePoint;
+    private Double tastyMapRating;
+    private Double googleRating;
     private boolean isWantToPost;
 
     public String getPlaceId() {
@@ -76,12 +78,20 @@ public class VisitRequestDTO {
         this.longitude = longitude;
     }
 
-    public Double getAveragePoint() {
-        return averagePoint;
+    public Double getTastyMapRating() {
+        return tastyMapRating;
     }
 
-    public void setAveragePoint(Double averagePoint) {
-        this.averagePoint = averagePoint;
+    public void setTastyMapRating(Double tastyMapRating) {
+        this.tastyMapRating = tastyMapRating;
+    }
+
+    public Double getGoogleRating() {
+        return googleRating;
+    }
+
+    public void setGoogleRating(Double googleRating) {
+        this.googleRating = googleRating;
     }
 
     public boolean isWantToPost() {
@@ -90,5 +100,13 @@ public class VisitRequestDTO {
 
     public void setWantToPost(boolean wantToPost) {
         isWantToPost = wantToPost;
+    }
+
+    public String getFormattedAddress() {
+        return formattedAddress;
+    }
+
+    public void setFormattedAddress(String formattedAddress) {
+        this.formattedAddress = formattedAddress;
     }
 }

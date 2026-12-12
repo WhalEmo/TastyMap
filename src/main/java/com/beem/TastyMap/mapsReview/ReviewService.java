@@ -56,7 +56,6 @@ public class ReviewService {
     private final EntityManager entityManager;
     private final UserRepo userRepo;
     private final ReviewMapper reviewMapper;
-    private final ApplicationEventPublisher eventPublisher;
     private final JPAQueryFactory queryFactory;
     private final ReviewQueryRepository reviewQueryRepository;
     private final MessageSource messageSource;
@@ -66,7 +65,6 @@ public class ReviewService {
                          EntityManager entityManager,
                          UserRepo userRepo,
                          ReviewMapper reviewMapper,
-                         ApplicationEventPublisher eventPublisher,
                          JPAQueryFactory queryFactory,
                          ReviewQueryRepository reviewQueryRepository,
                          MessageSource messageSource
@@ -76,23 +74,30 @@ public class ReviewService {
         this.entityManager = entityManager;
         this.userRepo = userRepo;
         this.reviewMapper = reviewMapper;
-        this.eventPublisher = eventPublisher;
         this.queryFactory = queryFactory;
         this.reviewQueryRepository = reviewQueryRepository;
         this.messageSource = messageSource;
     }
     private static final int AI_SAMPLE_SIZE = 25;
-    private static final long TWO_YEARS_IN_MILLIS = 2L * 365 * 24 * 60 * 60 * 1000;
+    private static final long TWO_YEARS_IN_SECONDS = 2L * 365 * 24 * 60 * 60;
     private static final int PREMIUM_LENGTH = 50;
     private static final int FALLBACK_LENGTH = 15;
 
     public List<ReviewEntity> getProportionalReviewsForAi(String placeId) {
-        long currentTime = System.currentTimeMillis();
-        long minTimeLimit = currentTime - TWO_YEARS_IN_MILLIS;
+
+        long currentTimeSeconds = System.currentTimeMillis() / 1000;
+       // long minTimeLimit = currentTimeSeconds - TWO_YEARS_IN_SECONDS;
+        long minTimeLimit = 0L;
 
         long totalRecentReviews = reviewRepo.countByPlace_PlaceIdAndTimeGreaterThanEqual(placeId, minTimeLimit);
+        log.info("AI_DEBUG -> placeId={}, totalRecentReviews={}, minTimeLimit={}", placeId, totalRecentReviews, minTimeLimit);
+        /*
+        if (totalRecentReviews < 15) {
+            return null;
+        }
 
-        if (totalRecentReviews <= 15) {
+         */
+        if (totalRecentReviews < 4) {
             return null;
         }
 
@@ -115,7 +120,6 @@ public class ReviewService {
         if (negativeLimit > 0) {
             proportionalSample.addAll(fetchWithFallback(placeId, 1.0, 2.9, minTimeLimit, negativeLimit));
         }
-
         Collections.shuffle(proportionalSample);
         return proportionalSample;
     }
