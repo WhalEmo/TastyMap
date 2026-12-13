@@ -37,6 +37,8 @@ public class PlaceDetailsResult {
 
     private String formattedAddress;
 
+    private PlaceAddressDto address;
+
     private PlaceStatsDto stats;
 
     public static PlaceDetailsResult fromEntity(PlaceEntity entity) {
@@ -70,6 +72,9 @@ public class PlaceDetailsResult {
         result.setFormattedPhoneNumber(entity.getFormattedPhoneNumber());
         result.setInternationalPhoneNumber(entity.getInternationalPhoneNumber());
         result.setWebsite(entity.getWebsite());
+
+        result.setFormattedAddress(entity.getFormattedAddress());
+        result.setAddress(PlaceAddressDto.fromEmbeddable(entity.getAddress()));
 
         if(entity.getOpeningHours() != null){
             result.openingHours = new OpeningHours(
@@ -220,5 +225,13 @@ public class PlaceDetailsResult {
 
     public void setStats(PlaceStatsDto stats) {
         this.stats = stats;
+    }
+
+    public PlaceAddressDto getAddress() {
+        return address;
+    }
+
+    public void setAddress(PlaceAddressDto address) {
+        this.address = address;
     }
 }

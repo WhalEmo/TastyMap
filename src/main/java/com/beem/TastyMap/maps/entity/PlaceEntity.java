@@ -12,10 +12,7 @@ import org.hibernate.search.mapper.pojo.mapping.definition.annotation.GenericFie
 import org.hibernate.search.mapper.pojo.mapping.definition.annotation.Indexed;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 @Indexed
 @Entity
@@ -63,6 +60,9 @@ public class PlaceEntity {
 
     @Embedded
     private OpeningHoursEmbeddable openingHours;
+
+    @Embedded
+    private PlaceAddressEmbeddable address;
 
     @OneToMany(
             mappedBy = "place",
@@ -163,6 +163,7 @@ public class PlaceEntity {
         }
 
         entity.setFormattedAddress(dto.getFormattedAddress());
+        entity.setAddress(PlaceAddressEmbeddable.fromAddressComponents(dto.getAddressComponents()));
 
         return entity;
     }
@@ -186,6 +187,10 @@ public class PlaceEntity {
         this.setInternationalPhoneNumber(dto.getInternationalPhoneNumber());
         this.setWebsite(dto.getWebsite());
         this.setFormattedAddress(dto.getFormattedAddress());
+
+        if (dto.getAddressComponents() != null && !dto.getAddressComponents().isEmpty()) {
+            this.setAddress(PlaceAddressEmbeddable.fromAddressComponents(dto.getAddressComponents()));
+        }
 
         if (dto.getOpeningHours() != null) {
             this.setOpeningHours(new OpeningHoursEmbeddable(
@@ -330,7 +335,7 @@ public class PlaceEntity {
     }
 
     public void setOpeningHours(OpeningHoursEmbeddable openingHours) {
-        if(this.openingHours.equals(openingHours)){
+        if (Objects.equals(this.openingHours, openingHours)) {
             return;
         }
         this.openingHours = openingHours;
@@ -391,5 +396,16 @@ public class PlaceEntity {
 
     public void setLastSyncedAt(LocalDateTime lastSyncedAt) {
         this.lastSyncedAt = lastSyncedAt;
+    }
+
+    public PlaceAddressEmbeddable getAddress() {
+        return address;
+    }
+
+    public void setAddress(PlaceAddressEmbeddable address) {
+        if (Objects.equals(this.address, address)) {
+            return;
+        }
+        this.address = address;
     }
 }
