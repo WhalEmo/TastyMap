@@ -1,0 +1,18 @@
+# === Çift yönlü gerçek eş anlamlılar ===
+kafe, cafe, coffee, kahve, kahveci
+bar, pub, meyhane
+burger, hamburger
+doner, iskender, shawarma
+dondurma, gelato, ice cream
+
+# === Tek yönlü kategori genişletmeleri (Genel -> Spesifik) ===
+# "tatli" veya "dessert" aranınca alt türler de gelir; ama "waffle" aranınca baklavacı gelmez
+tatli, dessert => tatli, dessert, pastane, patisserie, bakery, baklava, kunefe, waffle, dondurma, cake, pasta, lokma, sutlac, muhallebi, cikolata, chocolate, crepe, krep
+
+kahvalti, breakfast => kahvalti, breakfast, brunch, serpme, borek, simit, pogaca, bakery, cafe, kafe, gozleme
+
+firin, bakery => firin, bakery, pastane, patisserie, ekmek, borek, simit, pogaca, pide, unlu
+
+restoran, restaurant => restoran, restaurant, lokanta, kebap, kebab, etliekmek, pide, lahmacun, izgara, steak, burger, doner, pizza, corba, ev yemekleri, meal, food, dining
+
+fast food, fastfood => fast food, fastfood, burger, pizza, doner, tantuni, cigkofte, toast, tost, sandvic, sandwich, takeaway

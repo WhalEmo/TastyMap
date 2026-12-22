@@ -6,6 +6,9 @@ import com.beem.TastyMap.maps.data.google.GooglePlaceDetailsDto;
 import com.beem.TastyMap.mapsReview.entity.ReviewEntity;
 import jakarta.persistence.*;
 import org.hibernate.search.engine.backend.types.Projectable;
+import org.hibernate.search.mapper.pojo.bridge.builtin.annotation.GeoPointBinding;
+import org.hibernate.search.mapper.pojo.bridge.builtin.annotation.Latitude;
+import org.hibernate.search.mapper.pojo.bridge.builtin.annotation.Longitude;
 import org.hibernate.search.mapper.pojo.mapping.definition.annotation.DocumentId;
 import org.hibernate.search.mapper.pojo.mapping.definition.annotation.FullTextField;
 import org.hibernate.search.mapper.pojo.mapping.definition.annotation.GenericField;
@@ -15,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 @Indexed
+@GeoPointBinding(fieldName = "location")
 @Entity
 @Table(name = "places")
 public class PlaceEntity {
@@ -30,6 +34,11 @@ public class PlaceEntity {
     private String placeId;
 
     @FullTextField(projectable = Projectable.YES)
+    @FullTextField(
+            name = "placeSearchName",
+            analyzer = "tasty_index",
+            searchAnalyzer = "tasty_search"
+    )
     @Column(nullable = false)
     private String name;
 
@@ -71,9 +80,11 @@ public class PlaceEntity {
     )
     private List<ReviewEntity> reviews = new ArrayList<>();
 
+    @Latitude
     @GenericField(projectable = Projectable.YES)
     private Double latitude;
 
+    @Longitude
     @GenericField(projectable = Projectable.YES)
     private Double longitude;
 
@@ -81,6 +92,10 @@ public class PlaceEntity {
     @JoinColumn(name = "grid_id", nullable = false)
     private GridEntity grid;
 
+    @FullTextField(
+            analyzer = "tasty_index",
+            searchAnalyzer = "tasty_search"
+    )
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
             name = "place_types",

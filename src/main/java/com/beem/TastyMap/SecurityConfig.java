@@ -93,6 +93,8 @@ public class SecurityConfig {
                         .requestMatchers("/uploads/**").permitAll()
                         .requestMatchers("/.well-known/**").permitAll()
                         .requestMatchers("/favicon.ico", "/error").permitAll()
+                        .requestMatchers("/api/v1/internal/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/interactions/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

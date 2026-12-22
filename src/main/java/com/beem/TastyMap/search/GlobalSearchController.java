@@ -20,12 +20,16 @@ public class GlobalSearchController {
     @GetMapping
     public BaseApiResponse<GlobalSearchResult> searchEverything(
             @RequestParam String searchText,
+            @RequestParam(required = false) Double lat,
+            @RequestParam(required = false) Double lng,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ){
         return BaseApiResponse.success(
                 searchService.searchEverything(
                         searchText,
+                        lat,
+                        lng,
                         page,
                         size
                 ),

@@ -18,6 +18,9 @@ import com.beem.TastyMap.mapsReview.repository.ReviewQueryRepository;
 import com.beem.TastyMap.mapsReview.repository.ReviewRepo;
 import com.beem.TastyMap.mapsReview.data.response.UserReviewSummaryDto;
 import com.beem.TastyMap.mapsReview.entity.ReviewEntity;
+import com.beem.TastyMap.scanability.model.ScanDecision;
+import com.beem.TastyMap.scanability.model.ScanDecisionStatus;
+import com.beem.TastyMap.scanability.port.ScanEligibilityPort;
 import com.beem.TastyMap.stats.StatsService;
 import com.beem.TastyMap.stats.data.response.PlaceStatsDto;
 import com.beem.TastyMap.redis.RedisCacheService;
@@ -51,7 +54,6 @@ public class PlacesService {
 
     private final RedisCacheService redisService;
     private final GooglePlacesService googlePlacesService;
-    private final EntityManager entityManager;
     private final PlaceRepo placeRepo;
     private final GridRepo gridRepo;
     private final ReviewRepo reviewRepo;
@@ -59,12 +61,12 @@ public class PlacesService {
     private final PlaceMapper placeMapper;
     private final ReviewQueryRepository reviewQueryRepository;
     private final StatsService statsService;
+    private final ScanEligibilityPort scanEligibilityPort;
     private final TransactionTemplate transactionTemplate;
 
     public PlacesService(
             RedisCacheService service,
             GooglePlacesService googlePlacesService,
-            EntityManager entityManager,
             PlaceRepo placeRepo,
             GridRepo gridRepo,
             ReviewRepo reviewRepo,
@@ -72,11 +74,11 @@ public class PlacesService {
             PlaceMapper placeMapper,
             ReviewQueryRepository reviewQueryRepository,
             StatsService statsService,
+            ScanEligibilityPort scanEligibilityPort,
             TransactionTemplate transactionTemplate
     ) {
         this.redisService = service;
         this.googlePlacesService = googlePlacesService;
-        this.entityManager = entityManager;
         this.placeRepo = placeRepo;
         this.gridRepo = gridRepo;
         this.reviewRepo = reviewRepo;
@@ -84,6 +86,7 @@ public class PlacesService {
         this.placeMapper = placeMapper;
         this.reviewQueryRepository = reviewQueryRepository;
         this.statsService = statsService;
+        this.scanEligibilityPort = scanEligibilityPort;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -169,8 +172,15 @@ public class PlacesService {
         return Mono.fromCallable(() -> Optional.ofNullable(searchPlaceDataBase(cell)))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(optResults -> {
-                    if (optResults.isPresent()) {
-                        return Mono.just(optResults.get());
+                    ScanDecision decision = scanEligibilityPort.evaluate(
+                            cell.getLat().doubleValue(),
+                            cell.getLng().doubleValue(),
+                            1000.0
+                    );
+
+                    if (decision.status() == ScanDecisionStatus.SKIP_SCAN) {
+                        log.info("Tarama atlandı ({}): {}", decision.reason(), cell.getGridKey());
+                        return Mono.just(Collections.emptyList());
                     }
 
                     log.info("Grid DB'de yok veya bayatlamış, Google'a gidiliyor: {}", cell.getGridKey());
@@ -331,6 +341,17 @@ public class PlacesService {
 
     @Transactional
     public List<PlaceResult> searchPlaceGoogleAPI(GridCell cell){
+        ScanDecision decision = scanEligibilityPort.evaluate(
+                cell.getLat().doubleValue(),
+                cell.getLng().doubleValue(),
+                1000.0
+        );
+
+        if (decision.status() == ScanDecisionStatus.SKIP_SCAN
+                || decision.status() == ScanDecisionStatus.DEFER_LOW_PRIORITY) {
+            log.info("Arka plan taraması atlandı ({}): {}", decision.reason(), cell.getGridKey());
+            return Collections.emptyList();
+        }
 
         List<PlaceResult> placeResults = fetchAndFilterPlaces(cell);
 
