@@ -20,21 +20,7 @@ public class VisitResponseDTO {
     private Double tastyMapRating;
     private Double googleRating;
 
-    public VisitResponseDTO(
-            Long visitId,
-            LocalDateTime createdAt,
-            String placeId,
-            String placeName,
-            String categories,
-            String city,
-            String district,
-            String neighbourhood,
-            String formattedAddress,
-            double latitude,
-            double longitude,
-            Double tastyMapRating,
-            Double googleRating
-    ) {
+    public VisitResponseDTO(Long visitId, LocalDateTime createdAt, String placeId, String placeName, String categories, String city, String district, String neighbourhood, String formattedAddress, Double latitude, Double longitude, Double tastyMapRating, Double googleRating) {
         this.visitId = visitId;
         this.createdAt = createdAt;
         this.placeId = placeId;
@@ -43,9 +29,9 @@ public class VisitResponseDTO {
         this.city = city;
         this.district = district;
         this.neighbourhood = neighbourhood;
-        this.formattedAddress = formattedAddress;
-        this.latitude = latitude;
-        this.longitude = longitude;
+        this.formattedAddress = formattedAddress; // Eklendi
+        this.latitude = latitude != null ? latitude : 0.0;
+        this.longitude = longitude != null ? longitude : 0.0;
         this.tastyMapRating = tastyMapRating;
         this.googleRating = googleRating;
     }

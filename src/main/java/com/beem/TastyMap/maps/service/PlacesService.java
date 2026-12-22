@@ -199,6 +199,7 @@ public class PlacesService {
                     // Mekanları filtrele
                     List<PlaceResult> filtered = googleResponse.getResults().stream()
                             .filter(place -> isPlaceInGrid(cell, place))
+                            .peek(place -> place.setTypes(PlaceCategoryFilter.filterTypes(place.getTypes())))
                             .collect(Collectors.toCollection(ArrayList::new));
 
                     // DB ve Cache kayıt işlemini TRANSACTION ile yap (HTTP çağrısı bittiği için güvenli)
@@ -420,6 +421,7 @@ public class PlacesService {
         return googleResponse.getResults()
                 .stream()
                 .filter(place -> isPlaceInGrid(cell, place))
+                .peek(place -> place.setTypes(PlaceCategoryFilter.filterTypes(place.getTypes())))
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
