@@ -1,5 +1,6 @@
 package com.beem.TastyMap.rag.listener;
 
+import com.beem.TastyMap.interaction.port.RecommendationLogPort;
 import com.beem.TastyMap.maps.entity.PlaceEntity;
 import com.beem.TastyMap.maps.repository.PlaceRepo;
 import com.beem.TastyMap.rag.data.document.RestaurantMetadata;
@@ -50,6 +51,7 @@ public class  AiRecommendationV3{
     private final RestaurantSearchService restaurantSearchService;
     private final UserDataCollectorService userDataCollectorService;
     private final PlaceRepo placeRepository;
+    private final RecommendationLogPort recommendationLogPort;
     private final ObjectMapper objectMapper;
 
     private static final String INTENT_SYSTEM_PROMPT = """
@@ -108,6 +110,7 @@ public class  AiRecommendationV3{
             RestaurantSearchService restaurantSearchService,
             UserDataCollectorService userDataCollectorService,
             PlaceRepo placeRepository,
+            RecommendationLogPort recommendationLogPort,
             ObjectMapper objectMapper
     ) {
         this.aiProviderFactory = aiProviderFactory;
@@ -118,6 +121,7 @@ public class  AiRecommendationV3{
         this.restaurantSearchService = restaurantSearchService;
         this.userDataCollectorService = userDataCollectorService;
         this.placeRepository = placeRepository;
+        this.recommendationLogPort = recommendationLogPort;
         this.objectMapper = objectMapper;
     }
 
@@ -239,6 +243,26 @@ public class  AiRecommendationV3{
             if (!newlyFoundPlaces.isEmpty()) {
                 List<HydratedPlaceCardDto> hydratedCards = hydratePlaces(newlyFoundPlaces);
                 sseEmitterManager.sendToUser(userId, false, StreamEventType.PLACES.getEventName(), hydratedCards);
+
+
+                boolean isRecommendationTurn = intent.action() == UserIntentAction.NEW_SEARCH
+                        || intent.action() == UserIntentAction.FETCH_MORE
+                        || intent.action() == UserIntentAction.NAMED_ENTITY_SEARCH;
+
+                if (isRecommendationTurn) {
+                    List<String> presentedPlaceIds = newlyFoundPlaces.stream()
+                            .map(RestaurantMetadata::getPlaceId)
+                            .filter(Objects::nonNull)
+                            .toList();
+
+                    if (!presentedPlaceIds.isEmpty()) {
+                        recommendationLogPort.logShownRecommendationsAsync(
+                                clientMessageId,
+                                userId,
+                                presentedPlaceIds
+                        );
+                    }
+                }
             }
 
             if (intent.action() != UserIntentAction.CHITCHAT && !fullResponse.isEmpty()) {

@@ -44,11 +44,13 @@ public class VisitRepoCustomImpl implements VisitRepoCustom{
                 .limit(pageable.getPageSize())
                 .fetch();
 
-        long total = queryFactory
+        Long totalCount = queryFactory
                 .select(visit.count())
                 .from(visit)
-                .where(visit.user.id.eq(userId))
+                .where(visit.user.id.eq(userId).and(visit.isDelete.isFalse()))
                 .fetchOne();
+
+        long total = totalCount != null ? totalCount : 0L;
 
         return new PageImpl<>(results, pageable, total);
     }

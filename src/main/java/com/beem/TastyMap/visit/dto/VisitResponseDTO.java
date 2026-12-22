@@ -20,7 +20,21 @@ public class VisitResponseDTO {
     private Double tastyMapRating;
     private Double googleRating;
 
-    public VisitResponseDTO(Long visitId, LocalDateTime createdAt, String placeId, String placeName, String categories, String city, String district, String neighbourhood, double latitude, double longitude, Double tastyMapRating, Double googleRating) {
+    public VisitResponseDTO(
+            Long visitId,
+            LocalDateTime createdAt,
+            String placeId,
+            String placeName,
+            String categories,
+            String city,
+            String district,
+            String neighbourhood,
+            String formattedAddress,
+            double latitude,
+            double longitude,
+            Double tastyMapRating,
+            Double googleRating
+    ) {
         this.visitId = visitId;
         this.createdAt = createdAt;
         this.placeId = placeId;
@@ -29,6 +43,7 @@ public class VisitResponseDTO {
         this.city = city;
         this.district = district;
         this.neighbourhood = neighbourhood;
+        this.formattedAddress = formattedAddress;
         this.latitude = latitude;
         this.longitude = longitude;
         this.tastyMapRating = tastyMapRating;

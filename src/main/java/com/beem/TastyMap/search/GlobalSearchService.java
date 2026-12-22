@@ -9,11 +9,15 @@ import com.beem.TastyMap.search.data.SearchMapper;
 import com.beem.TastyMap.search.data.VenueResult;
 import jakarta.persistence.EntityManager;
 import org.hibernate.search.engine.search.query.SearchResult;
+import org.hibernate.search.engine.spatial.DistanceUnit;
+import org.hibernate.search.engine.spatial.GeoPoint;
 import org.hibernate.search.mapper.orm.Search;
 import org.hibernate.search.mapper.orm.session.SearchSession;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Locale;
 
 @Service
 public class GlobalSearchService {
@@ -26,10 +30,19 @@ public class GlobalSearchService {
         this.mapper = mapper;
     }
 
-    public GlobalSearchResult searchEverything(String searchText, int page, int size){
+    public GlobalSearchResult searchEverything(
+            String searchText,
+            Double userLat,
+            Double userLng,
+            int page,
+            int size
+    ){
         SearchSession searchSession = Search.session(manager);
 
-        String queryText = searchText.trim();
+        String queryText = searchText == null ? "" : searchText.trim();
+        if (queryText.isEmpty()) {
+            return mapper.toGlobalSearchResult(Collections.emptyList());
+        }
 
         int offSet = page * size;
 
@@ -70,17 +83,41 @@ public class GlobalSearchService {
                         f.field("googleRating", Double.class),  // 9
                         f.field("tastyMapRating", Double.class) // 10
                 ))
-                .where(f -> f.bool()
-                        .should(f.match()
-                                .fields("name", "vicinity", "username", "surname")
-                                .matching(queryText)
-                                .fuzzy(1)
-                        )
-                        .should(f.wildcard()
-                                .fields("name", "username")
-                                .matching(queryText + "*")
-                        )
-                )
+                .where(f -> {
+                    var root = f.bool()
+                            .must(f.bool()
+                                    .should(f.match()
+                                            .field("placeSearchName").boost(3.0f)
+                                            .field("types").boost(1.8f)
+                                            .matching(queryText)
+                                    )
+                                    .should(f.match()
+                                            .fields("name", "vicinity", "username", "surname")
+                                            .matching(queryText)
+                                            .fuzzy(1)
+                                    )
+                                    .should(f.wildcard()
+                                            .fields("name", "username")
+                                            .matching(queryText.toLowerCase(java.util.Locale.ROOT) + "*")
+                                    )
+                            );
+                    if (userLat != null && userLng != null) {
+                        GeoPoint userLocation = GeoPoint.of(userLat, userLng);
+
+                        root.should(f.spatial().within()
+                                .field("location").boost(3.0f)
+                                .circle(userLocation, 1.0, DistanceUnit.KILOMETERS));
+
+                        root.should(f.spatial().within()
+                                .field("location").boost(1.8f)
+                                .circle(userLocation, 5.0, DistanceUnit.KILOMETERS));
+
+                        root.should(f.spatial().within()
+                                .field("location").boost(0.8f)
+                                .circle(userLocation, 15.0, DistanceUnit.KILOMETERS));
+                    }
+                    return root;
+                })
                 .fetch(
                         offSet,
                         size
