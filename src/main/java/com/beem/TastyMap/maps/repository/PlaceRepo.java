@@ -17,6 +17,7 @@ import java.util.Set;
 public interface PlaceRepo extends JpaRepository<PlaceEntity, Long>, PlaceQueryRepository {
 
 
+    List<PlaceEntity> findAllByPlaceIdIn(Set<String> placeIds);
 
     @Query(value = """
             Select p.placeId, p.id from PlaceEntity p
@@ -27,6 +28,17 @@ public interface PlaceRepo extends JpaRepository<PlaceEntity, Long>, PlaceQueryR
 
     Optional<PlaceEntity> findByPlaceId(String placeId);
 
+    @Query("""
+        SELECT DISTINCT p FROM PlaceEntity p
+        LEFT JOIN FETCH p.types
+        JOIN p.grid g
+        WHERE g.centerLat = :gridLat
+          AND g.centerLng = :gridLng
+    """)
+    List<PlaceEntity> findPlacesByGrid(
+            @Param("gridLat") BigDecimal gridLat,
+            @Param("gridLng") BigDecimal gridLng
+    );
 
     @Query("""
         SELECT DISTINCT p FROM PlaceEntity p

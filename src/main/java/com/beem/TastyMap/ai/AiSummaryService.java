@@ -48,7 +48,7 @@ public class AiSummaryService {
 
         Map<String, Object> options = new HashMap<>();
         options.put("temperature", 0.1);
-        options.put("repetition_penalty", 1.15);
+        options.put("repeat_penalty", 1.15);
         requestBody.put("options", options);
 
         HttpHeaders headers = new HttpHeaders();

@@ -149,4 +149,89 @@ public class PlaceIndexingQueryRepository {
                         (existing, replacement) -> existing
                 ));
     }
+
+
+    @Transactional(readOnly = true)
+    public Optional<IndexedPlaceDTO> fetchSinglePlaceById(Long placeDbId) {
+        if (placeDbId == null) {
+            return Optional.empty();
+        }
+
+        QPlaceEntity place = QPlaceEntity.placeEntity;
+        QReviewEntity review = QReviewEntity.reviewEntity;
+        QScoreEntity score = QScoreEntity.scoreEntity;
+
+        List<FlatIndexingRow> rows = queryFactory
+                .select(Projections.constructor(
+                        FlatIndexingRow.class,
+                        place.id,
+                        place.placeId,
+                        place.name,
+                        place.formattedAddress,
+                        place.googleRating,
+                        place.tastyMapRating,
+                        place.latitude,
+                        place.longitude,
+                        place.openingHours.openNow,
+                        review.id,
+                        review.text,
+                        score.type,
+                        score.score
+                ))
+                .from(place)
+                .leftJoin(place.reviews, review)
+                .on(review.parent.isNull()
+                        .and(review.status.eq(ReviewStatus.APPROVED))
+                        .and(review.deleted.isFalse())
+                        .and(review.text.isNotNull()))
+                .leftJoin(review.scores, score)
+                .where(place.id.eq(placeDbId))
+                .fetch();
+
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+
+        List<IndexedPlaceDTO> mapped = mapRowsToIndexedPlaceDTOs(List.of(placeDbId), rows);
+        return mapped.isEmpty() ? Optional.empty() : Optional.of(mapped.get(0));
+    }
+
+
+    @Transactional(readOnly = true)
+    public Optional<PlaceReindexCheckDTO> findReindexCheckById(Long placeDbId) {
+        if (placeDbId == null) {
+            return Optional.empty();
+        }
+
+        QPlaceEntity place = QPlaceEntity.placeEntity;
+
+        PlaceReindexCheckDTO checkDTO = queryFactory
+                .select(Projections.constructor(
+                        PlaceReindexCheckDTO.class,
+                        place.id,
+                        place.formattedAddress,
+                        place.googleReviewCount,
+                        place.tastyMapReviewCount,
+                        place.lastIndexedReviewCount,
+                        place.lastIndexedReviewsHash
+                ))
+                .from(place)
+                .where(place.id.eq(placeDbId))
+                .fetchOne();
+
+        return Optional.ofNullable(checkDTO);
+    }
+
+    @Transactional
+    public void updateLastIndexedReviewCount(Long placeDbId, int count, String reviewsHash) {
+        QPlaceEntity place = QPlaceEntity.placeEntity;
+
+        queryFactory
+                .update(place)
+                .set(place.lastIndexedReviewCount, count)
+                .set(place.lastIndexedReviewsHash, reviewsHash)
+                .where(place.id.eq(placeDbId))
+                .execute();
+    }
+
 }

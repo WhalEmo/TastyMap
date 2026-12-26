@@ -86,7 +86,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers( "/api/users/**","/auth/**","/places/**","/place-review/**").permitAll()
+                        .requestMatchers( "/api/users/**","/auth/**").permitAll()
                         .requestMatchers("/ws/auth/**").permitAll()
                         .requestMatchers( "/api/users/**","/auth/**").permitAll()
                         .requestMatchers("/profile/**").permitAll()

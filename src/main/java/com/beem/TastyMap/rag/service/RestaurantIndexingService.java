@@ -1,16 +1,14 @@
 package com.beem.TastyMap.rag.service;
 
 import com.beem.TastyMap.maps.data.PlaceDetailsResult;
+import com.beem.TastyMap.maps.entity.PlaceEntity;
 import com.beem.TastyMap.mapsReview.data.ReviewResult;
 import com.beem.TastyMap.mapsReview.enums.ScoreType;
 import com.beem.TastyMap.rag.component.QdrantDocumentMapper;
 import com.beem.TastyMap.rag.data.document.RestaurantDocument;
 import com.beem.TastyMap.rag.data.document.RestaurantMetadata;
 import com.beem.TastyMap.rag.data.document.VenueCategory;
-import com.beem.TastyMap.rag.data.dto.IndexedPlaceDTO;
-import com.beem.TastyMap.rag.data.dto.IndexedReviewDTO;
-import com.beem.TastyMap.rag.data.dto.IndexedScoreDTO;
-import com.beem.TastyMap.rag.data.dto.PlaceSummaryExtraction;
+import com.beem.TastyMap.rag.data.dto.*;
 import com.beem.TastyMap.rag.data.enums.AiProvider;
 import com.beem.TastyMap.rag.factory.AiProviderFactory;
 import com.beem.TastyMap.rag.repository.PlaceIndexingQueryRepository;
@@ -27,8 +25,11 @@ import org.springframework.ai.ollama.api.OllamaOptions;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -64,10 +65,10 @@ public class RestaurantIndexingService {
 
 
     @Async
-    public void indexAllPlacesFromOurDb() {
-        log.info("Keyset Cursor destekli toplu indeksleme (Batch Chunking) başlatıldı...");
+    public void indexAllPlacesFromOurDb(Long startAfterId) {
+        Long lastSeenId = (startAfterId != null && startAfterId > 0) ? startAfterId : 0L;
+        log.info("Keyset Cursor destekli toplu indeksleme başlatıldı (Başlangıç ID: {})...", lastSeenId);
 
-        Long lastSeenId = 0L;
         int totalProcessed = 0;
         int chunkNumber = 1;
 
@@ -82,13 +83,24 @@ public class RestaurantIndexingService {
             Map<Long, Set<String>> typesMap = placeIndexingQueryRepository.fetchTypesForPlaceIds(chunkIds);
 
             List<Document> documents = new ArrayList<>(chunk.size());
+
+            int processedInBatch = 0;
             for (IndexedPlaceDTO dto : chunk) {
                 try {
                     Set<String> types = typesMap.getOrDefault(dto.id(), Collections.emptySet());
                     Document doc = buildDocumentFromDtoV2(dto, types);
                     logGeneratedContent(doc);
                     documents.add(doc);
-                } catch (Exception e) {
+
+                    processedInBatch++;
+                    if (processedInBatch % 4 == 0) {
+                        Thread.sleep(5_000);
+                    }
+
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }catch (Exception e) {
                     log.error("Mekan dönüştürülürken hata (PlaceId: {}): {}", dto.placeId(), e.getMessage());
                 }
             }
@@ -167,6 +179,7 @@ public class RestaurantIndexingService {
             log.info("{} adet mekan topluca Qdrant'a eklendi.", documents.size());
         } catch (Exception e) {
             log.error("Batch indeksleme sırasında hata oluştu: {}", e.getMessage(), e);
+            throw e;
         }
     }
 
@@ -200,39 +213,38 @@ public class RestaurantIndexingService {
                 : "Belirtilmemiş";
 
         String systemText = """
-        Sen bir gastronomi ve mekan analiz motorusun. Mekan adı ve müşteri yorumlarını inceleyip yapılandırılmış JSON üret.
-        
-        KATEGORİ SEÇENEKLERİ (venue_category için sadece bu değerlerden birini seç):
+        Sen bir gastronomi ve mekan analiz motorusun. SADECE verilen mekan adı, türü ve müşteri yorumlarına dayanarak yapılandırılmış JSON üret.
+
+        KATEGORİ SEÇENEKLERİ (venue_category için sadece bunlardan biri):
         - CAFE: Kahve odaklı mekanlar, 3. nesil kahveciler, çay evleri.
         - RESTAURANT: Genel yemek, ev yemekleri, dünya mutfağı.
-        - MEAT_AND_GRILL: Döner, kebap, etliekmek, tantuni, köfte, ocakbaşı, ciğerci/ciğer, lahmacun/pide, dürüm, sakatat, çorbacı, ızgara et/tavuk. (DİKKAT: Mekan adında veya lezzetlerinde ciğer, lahmacun, dürüm, köfte, kebap geçiyorsa RESTAURANT DEĞİL, kesinlikle MEAT_AND_GRILL seçilmelidir).
-        - BAKERY_AND_DESSERT: Pastane, fırın, unlu mamulleri, börekçi, tatlıcı, waffle, dondurmacı. (KURAL: Mekan adında unlu mamul, pastane, fırın, börek geçiyorsa BAKERY_AND_DESSERT seçilmelidir).
+        - MEAT_AND_GRILL: Döner, kebap, etliekmek, tantuni, köfte, ocakbaşı, ciğer, lahmacun, pide, dürüm, sakatat, çorbacı, ızgara et/tavuk.
+        - BAKERY_AND_DESSERT: Pastane, fırın, unlu mamul, börekçi, tatlıcı, waffle, dondurmacı.
         - SEAFOOD: Balık ve deniz ürünleri restoranları.
         - FAST_FOOD: Burger, pizza, çiğköfte, sokak lezzetleri.
-        - NON_DINING: İnternet kafe, espor/oyun merkezi, playstation salonu, bilardo/okey salonu, kıraathane, çocuk parkı, kurs/akademi.
+        - NON_DINING: İnternet kafe, espor/oyun merkezi, playstation, bilardo/okey salonu, kıraathane, çocuk parkı, kurs/akademi.
 
         KRİTİK KURALLAR:
-        1. is_dining: Mekan NON_DINING (oyun salonu, espor, okey salonu ve benzeri) ise içinde tost/içecek satılsa dahi KESİNLİKLE FALSE olmalıdır. Restoran, kafe, pastane, tatlıcı ve fırınlar için KESİNLİKLE TRUE olmalıdır.
-        2. is_vegan_friendly: Yorumlarda vegan ürün/tatlı VEYA bitkisel süt alternatifleri (yulaf sütü, soya sütü, badem sütü, hindistan cevizi sütü) açıkça geçiyorsa TRUE, aksi halde FALSE.
-        3. is_vegetarian_friendly: Mekanda etsiz doyurucu yemek alternatifleri, zengin meze seçenekleri varsa VEYA mekan vegan ise TRUE. Saf kebapçı/ciğercilerde belirgin vejetaryen meze/yemek vurgusu yoksa FALSE.
-        4. is_gluten_free_friendly: Yorumlarda açıkça 'glutensiz' veya 'çölyak' vurgusu varsa TRUE, aksi halde FALSE.
-        5. dietary_tags: Yorumlarda açıkça geçen beslenme etiketleri (Örn: ["yulaf sütü", "glutensiz ekmek", "vegan lazanya"]). Yoksa boş liste [].
-        6. highlighted_foods, atmosphere, service_notes, cautions: Yorumlardan çıkarılan özet maddeler. Yorumda açıkça geçmeyen hiçbir lezzeti uydurma. Yoksa boş liste [].
-        7. Yorumda açıkça geçmeyen hiçbir şeyi uydurma.
-        8. SADECE geçerli bir JSON objesi döndür. Markdown etiketi (```json) kullanma.
+        1. is_dining: NON_DINING ise KESİNLİKLE false, diğer tüm yeme-içme mekanları için true.
+        2. is_vegan_friendly: Yorumlarda vegan ürün veya bitkisel süt (yulaf/soya/badem/hindistan cevizi sütü) açıkça geçiyorsa true, yoksa false.
+        3. is_vegetarian_friendly: Yorumlarda etsiz doyurucu yemek/zengin meze vurgusu varsa veya is_vegan_friendly true ise true, yoksa false.
+        4. is_gluten_free_friendly: Yorumlarda 'glutensiz' veya 'çölyak' açıkça geçiyorsa true, yoksa false.
+        5. Listeler (dietary_tags, highlighted_foods, atmosphere, service_notes, cautions): Yorumlarda AÇIKÇA geçmeyen hiçbir şeyi yazma. Bilgi yoksa KESİNLİKLE boş liste [] bırak.
+        6. Olumsuz yorumlardaki şikayetleri mutlaka cautions listesine ekle.
+        7. Sadece geçerli JSON döndür, markdown bloğu kullanma.
 
-        ÖRNEK ÇIKTI FORMATI:
+        BEKLENEN JSON ŞEMASI (değerleri yalnızca yorumlardan doldur, yoksa boş liste [] ver):
         {
-          "is_dining": true,
-          "venue_category": "CAFE",
-          "is_vegan_friendly": true,
-          "is_vegetarian_friendly": true,
-          "is_gluten_free_friendly": false,
-          "dietary_tags": ["yulaf sütü", "bitkisel süt"],
-          "highlighted_foods": ["filtre kahve", "cheesecake"],
-          "atmosphere": ["sakin", "çalışmaya uygun"],
-          "service_notes": ["güler yüzlü personel"],
-          "cautions": ["priz az"]
+          "is_dining": boolean,
+          "venue_category": "CAFE | RESTAURANT | MEAT_AND_GRILL | BAKERY_AND_DESSERT | SEAFOOD | FAST_FOOD | NON_DINING",
+          "is_vegan_friendly": boolean,
+          "is_vegetarian_friendly": boolean,
+          "is_gluten_free_friendly": boolean,
+          "dietary_tags": ["string"],
+          "highlighted_foods": ["string"],
+          "atmosphere": ["string"],
+          "service_notes": ["string"],
+          "cautions": ["string"]
         }
         """;
 
@@ -246,7 +258,7 @@ public class RestaurantIndexingService {
                     new UserMessage(userText)
             ));
 
-            ChatClient chatClient = aiProviderFactory.getClient(AiProvider.OLLAMA_INDEXER);
+            ChatClient chatClient = aiProviderFactory.getClient(AiProvider.EVREN);
 
             String rawResponse = chatClient.prompt(prompt)
                     .call()
@@ -282,6 +294,12 @@ public class RestaurantIndexingService {
 
         PlaceSummaryExtraction insights = extractInsightsWithLLM(place.name(), meaningfulTypes, rawReviews);
 
+        if (insights == null) {
+            throw new IllegalStateException(
+                    "LLM analizi başarısız oldu, döküman üretilmedi (PlaceId: " + place.placeId() + ")"
+            );
+        }
+
         // 1. BGE-M3 Anlamsal Metin
         StringBuilder semanticText = new StringBuilder();
         semanticText.append("Mekan: ").append(place.name()).append("\n");
@@ -290,31 +308,6 @@ public class RestaurantIndexingService {
             semanticText.append("Kategori: ").append(String.join(", ", meaningfulTypes)).append("\n");
         }
 
-        if (insights != null) {
-            if (insights.venueCategory() != null) {
-                semanticText.append("İşletme Türü: ").append(insights.venueCategory()).append("\n");
-            }
-            if (insights.dietaryTags() != null && !insights.dietaryTags().isEmpty()) {
-                semanticText.append("Diyet ve Beslenme Alternatifleri: ")
-                        .append(String.join(", ", insights.dietaryTags())).append("\n");
-            }
-            if (insights.highlightedFoods() != null && !insights.highlightedFoods().isEmpty()) {
-                semanticText.append("Öne Çıkan Lezzetler: ").append(String.join(", ", insights.highlightedFoods())).append("\n");
-            }
-            if (insights.atmosphere() != null && !insights.atmosphere().isEmpty()) {
-                semanticText.append("Ortam ve Ambiyans: ").append(String.join(", ", insights.atmosphere())).append("\n");
-            }
-            if (insights.serviceNotes() != null && !insights.serviceNotes().isEmpty()) {
-                semanticText.append("Hizmet ve Deneyim: ").append(String.join(", ", insights.serviceNotes())).append("\n");
-            }
-            if (insights.cautions() != null && !insights.cautions().isEmpty()) {
-                semanticText.append("Dikkat Edilmesi Gerekenler: ").append(String.join(", ", insights.cautions())).append("\n");
-            }
-        } else if (!rawReviews.isBlank()) {
-            semanticText.append("Yorum Notları: ").append(rawReviews).append("\n");
-        }
-
-        // 2. Qdrant Payload (Metadata)
         RestaurantMetadata metadata = new RestaurantMetadata();
         metadata.setDbId(place.id());
         metadata.setPlaceId(place.placeId());
@@ -324,40 +317,53 @@ public class RestaurantIndexingService {
         metadata.setTypes(meaningfulTypes);
         metadata.setLatitude(place.latitude());
         metadata.setLongitude(place.longitude());
+        metadata.setVenueCategoryFromString(insights.venueCategory());
 
-        if (insights != null) {
-            metadata.setVenueCategoryFromString(insights.venueCategory());
+        if (metadata.getVenueCategory() != null) {
+            semanticText.append("İşletme Türü: ").append(metadata.getVenueCategory().name()).append("\n");
+        }
+        if (insights.dietaryTags() != null && !insights.dietaryTags().isEmpty()) {
+            semanticText.append("Diyet ve Beslenme Alternatifleri: ")
+                    .append(String.join(", ", insights.dietaryTags())).append("\n");
+        }
+        if (insights.highlightedFoods() != null && !insights.highlightedFoods().isEmpty()) {
+            semanticText.append("Öne Çıkan Lezzetler: ").append(String.join(", ", insights.highlightedFoods())).append("\n");
+        }
+        if (insights.atmosphere() != null && !insights.atmosphere().isEmpty()) {
+            semanticText.append("Ortam ve Ambiyans: ").append(String.join(", ", insights.atmosphere())).append("\n");
+        }
+        if (insights.serviceNotes() != null && !insights.serviceNotes().isEmpty()) {
+            semanticText.append("Hizmet ve Deneyim: ").append(String.join(", ", insights.serviceNotes())).append("\n");
+        }
+        if (insights.cautions() != null && !insights.cautions().isEmpty()) {
+            semanticText.append("Dikkat Edilmesi Gerekenler: ").append(String.join(", ", insights.cautions())).append("\n");
+        }
 
-            if (metadata.getVenueCategory() == VenueCategory.NON_DINING) {
-                metadata.setDining(false);
-            } else {
-                metadata.setDining(insights.safeIsDining());
-            }
-
-            if (insights.safeIsVeganFriendly()) {
-                metadata.setVegetarianFriendly(true);
-            } else {
-                metadata.setVegetarianFriendly(insights.safeIsVegetarianFriendly());
-            }
-
-            metadata.setVeganFriendly(insights.safeIsVeganFriendly());
-            metadata.setGlutenFreeFriendly(insights.safeIsGlutenFreeFriendly());
-            if (insights.dietaryTags() != null) {
-                metadata.setDietaryTags(insights.dietaryTags());
-            }
-
-            if (insights.highlightedFoods() != null) {
-                metadata.setHighlightedFoods(insights.highlightedFoods());
-            }
-            if (insights.atmosphere() != null) {
-                metadata.setAtmosphere(insights.atmosphere());
-            }
-            if (insights.serviceNotes() != null) {
-                metadata.setServiceNotes(insights.serviceNotes());
-            }
-            if (insights.cautions() != null) {
-                metadata.setCautions(insights.cautions());
-            }
+        boolean isDining = metadata.getVenueCategory() != null
+                ? metadata.getVenueCategory() != VenueCategory.NON_DINING
+                : insights.safeIsDining();
+        metadata.setDining(isDining);
+        if (insights.safeIsVeganFriendly()) {
+            metadata.setVegetarianFriendly(true);
+        } else {
+            metadata.setVegetarianFriendly(insights.safeIsVegetarianFriendly());
+        }
+        metadata.setVeganFriendly(insights.safeIsVeganFriendly());
+        metadata.setGlutenFreeFriendly(insights.safeIsGlutenFreeFriendly());
+        if (insights.dietaryTags() != null) {
+            metadata.setDietaryTags(insights.dietaryTags());
+        }
+        if (insights.highlightedFoods() != null) {
+            metadata.setHighlightedFoods(insights.highlightedFoods());
+        }
+        if (insights.atmosphere() != null) {
+            metadata.setAtmosphere(insights.atmosphere());
+        }
+        if (insights.serviceNotes() != null) {
+            metadata.setServiceNotes(insights.serviceNotes());
+        }
+        if (insights.cautions() != null) {
+            metadata.setCautions(insights.cautions());
         }
 
         log.info("MetaData: {}", metadata);
@@ -429,15 +435,22 @@ public class RestaurantIndexingService {
 
         List<Long> chunkIds = sample.stream().map(IndexedPlaceDTO::id).toList();
         Map<Long, Set<String>> typesMap = placeIndexingQueryRepository.fetchTypesForPlaceIds(chunkIds);
-
+        int processedInBatch = 0;
         for (IndexedPlaceDTO dto : sample) {
             try {
                 Set<String> types = typesMap.getOrDefault(dto.id(), Collections.emptySet());
                 Document doc = buildDocumentFromDtoV2(dto, types);
                 logGeneratedContent(doc);
+                processedInBatch++;
+                if (processedInBatch % 4 == 0) {
+                    Thread.sleep(5_000);
+                }
                 // Test aşamasında Qdrant'a yazmak istersen:
                 // vectorStore.add(List.of(doc));
-            } catch (Exception e) {
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                break;
+            }catch (Exception e) {
                 log.error("Test sırasında hata (PlaceId: {}): {}", dto.placeId(), e.getMessage(), e);
             }
         }
@@ -507,5 +520,90 @@ public class RestaurantIndexingService {
         log.info("\n🧪 Sentetik Testler Tamamlandı!");
     }
 
+    public void reindexSinglePlaceIfNeeded(Long placeDbId) {
+        if (placeDbId == null) {
+            return;
+        }
+
+        PlaceReindexCheckDTO check = placeIndexingQueryRepository.findReindexCheckById(placeDbId)
+                .orElse(null);
+
+        if (check == null) {
+            log.warn("⚠️ Reindex atlandı: DB'de mekan bulunamadı (PlaceDbId: {})", placeDbId);
+            return;
+        }
+
+        int currentReviewCount = getTotalReviewCount(check.googleReviewCount(), check.tastyMapReviewCount());
+        int lastIndexedCount = check.lastIndexedReviewCount() != null
+                ? check.lastIndexedReviewCount()
+                : 0;
+
+        boolean hasNewReviews = currentReviewCount > lastIndexedCount;
+        boolean isFirstTimeWithReviews = (lastIndexedCount == 0 && currentReviewCount > 0);
+        boolean hasDetails = check.formattedAddress() != null && !check.formattedAddress().isBlank();
+
+        if (!hasNewReviews && !isFirstTimeWithReviews && !hasDetails) {
+            log.info("⏭️ Reindex atlandı -> PlaceDbId: {}, Mevcut: {}, Son İndeks: {}",
+                    placeDbId, currentReviewCount, lastIndexedCount);
+            return;
+        }
+
+        IndexedPlaceDTO dto = placeIndexingQueryRepository.fetchSinglePlaceById(placeDbId)
+                .orElse(null);
+        if (dto == null) {
+            return;
+        }
+
+        String currentDigest = computeReviewsDigest(dto.reviews());
+
+        if (currentDigest.equals(check.lastIndexedReviewsHash())) {
+            placeIndexingQueryRepository.updateLastIndexedReviewCount(placeDbId, currentReviewCount, currentDigest);
+            return;
+        }
+
+        Set<String> types = placeIndexingQueryRepository
+                .fetchTypesForPlaceIds(List.of(placeDbId))
+                .getOrDefault(dto.id(), Collections.emptySet());
+
+        Document doc = buildDocumentFromDtoV2(dto, types);
+        logGeneratedContent(doc);
+
+        indexPlacesBatch(List.of(doc));
+
+        placeIndexingQueryRepository.updateLastIndexedReviewCount(placeDbId, currentReviewCount, currentDigest);
+
+        log.info("Qdrant tekil güncelleme tamamlandı -> Place: '{}' (DB ID: {}), Yorum Sayacı: {} -> {}",
+                dto.name(), placeDbId, lastIndexedCount, currentReviewCount);
+    }
+
+    private int getTotalReviewCount(Integer googleReviewCount, Integer tastyMapReviewCount) {
+        return (googleReviewCount != null ? googleReviewCount : 0) +
+                (tastyMapReviewCount != null ? tastyMapReviewCount : 0);
+    }
+
+    private String computeReviewsDigest(List<IndexedReviewDTO> reviews) {
+        if (reviews == null || reviews.isEmpty()) {
+            return "EMPTY";
+        }
+        String normalized = reviews.stream()
+                .map(IndexedReviewDTO::text)
+                .filter(t -> t != null && t.trim().length() >= 25)
+                .map(t -> t.replaceAll("\\s+", " ").trim())
+                .distinct()
+                .sorted()
+                .limit(6)
+                .collect(Collectors.joining(" | "));
+
+        if (normalized.isBlank()) {
+            return "EMPTY";
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest(normalized.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(bytes);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
 }

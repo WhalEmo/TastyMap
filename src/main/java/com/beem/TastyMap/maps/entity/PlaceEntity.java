@@ -3,6 +3,7 @@ package com.beem.TastyMap.maps.entity;
 import com.beem.TastyMap.maps.data.PlaceDetailsResult;
 import com.beem.TastyMap.maps.data.PlaceResult;
 import com.beem.TastyMap.maps.data.google.GooglePlaceDetailsDto;
+import com.beem.TastyMap.maps.service.PlaceCategoryFilter;
 import com.beem.TastyMap.mapsReview.entity.ReviewEntity;
 import jakarta.persistence.*;
 import org.hibernate.search.engine.backend.types.Projectable;
@@ -111,6 +112,12 @@ public class PlaceEntity {
 
     private String formattedAddress;
 
+    @Column(name = "last_indexed_review_count", nullable = false)
+    private Integer lastIndexedReviewCount = 0;
+
+    @Column(name = "last_indexed_reviews_hash", columnDefinition = "CHAR(64)")
+    private String lastIndexedReviewsHash;
+
 
     @PrePersist
     public void onCreate() {
@@ -143,7 +150,7 @@ public class PlaceEntity {
         }
 
 
-        entity.setTypes(new HashSet<>(dto.getTypes()));
+        entity.setTypes(dto.getTypes());
         return entity;
     }
 
@@ -163,7 +170,7 @@ public class PlaceEntity {
             entity.setLongitude(dto.getGeometry().getLocation().getLng());
         }
 
-        entity.setTypes(new HashSet<>(dto.getTypes()));
+        entity.setTypes(dto.getTypes());
 
         entity.setFormattedPhoneNumber(dto.getFormattedPhoneNumber());
         entity.setInternationalPhoneNumber(dto.getInternationalPhoneNumber());
@@ -195,7 +202,7 @@ public class PlaceEntity {
         }
 
         if (dto.getTypes() != null) {
-            this.setTypes(new HashSet<>(dto.getTypes()));
+            this.setTypes(dto.getTypes());
         }
 
         this.setFormattedPhoneNumber(dto.getFormattedPhoneNumber());
@@ -232,10 +239,10 @@ public class PlaceEntity {
         return types;
     }
 
-    public void setTypes(Set<String> types) {
+    public void setTypes(Collection<String> rawTypes) {
         this.types.clear();
-        if (types != null) {
-            this.types.addAll(types);
+        if (rawTypes != null) {
+            this.types.addAll(PlaceCategoryFilter.filterTypes(new ArrayList<>(rawTypes)));
         }
     }
 
@@ -422,5 +429,21 @@ public class PlaceEntity {
             return;
         }
         this.address = address;
+    }
+
+    public Integer getLastIndexedReviewCount() {
+        return lastIndexedReviewCount;
+    }
+
+    public void setLastIndexedReviewCount(Integer lastIndexedReviewCount) {
+        this.lastIndexedReviewCount = lastIndexedReviewCount;
+    }
+
+    public String getLastIndexedReviewsHash() {
+        return lastIndexedReviewsHash;
+    }
+
+    public void setLastIndexedReviewsHash(String lastIndexedReviewsHash) {
+        this.lastIndexedReviewsHash = lastIndexedReviewsHash;
     }
 }

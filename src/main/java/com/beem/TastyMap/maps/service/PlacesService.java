@@ -18,6 +18,7 @@ import com.beem.TastyMap.mapsReview.repository.ReviewQueryRepository;
 import com.beem.TastyMap.mapsReview.repository.ReviewRepo;
 import com.beem.TastyMap.mapsReview.data.response.UserReviewSummaryDto;
 import com.beem.TastyMap.mapsReview.entity.ReviewEntity;
+import com.beem.TastyMap.rag.event.PlaceReindexEvent;
 import com.beem.TastyMap.scanability.model.ScanDecision;
 import com.beem.TastyMap.scanability.model.ScanDecisionStatus;
 import com.beem.TastyMap.scanability.port.ScanEligibilityPort;
@@ -28,7 +29,6 @@ import com.beem.TastyMap.redis.RedisKeyGenerator;
 import com.beem.TastyMap.maps.repository.GridRepo;
 import com.beem.TastyMap.maps.repository.PlaceRepo;
 import com.fasterxml.jackson.core.type.TypeReference;
-import jakarta.persistence.EntityManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -172,6 +172,10 @@ public class PlacesService {
         return Mono.fromCallable(() -> Optional.ofNullable(searchPlaceDataBase(cell)))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(optResults -> {
+                    if (optResults.isPresent()) {
+                        return Mono.just(optResults.get());
+                    }
+
                     ScanDecision decision = scanEligibilityPort.evaluate(
                             cell.getLat().doubleValue(),
                             cell.getLng().doubleValue(),
@@ -263,10 +267,9 @@ public class PlacesService {
 
         GridEntity grid = gridOpt.get();
 
-        List<PlaceEntity> placeEntities = placeRepo.findPlacesByGridAndTypes(
+        List<PlaceEntity> placeEntities = placeRepo.findPlacesByGrid(
                 cell.getLat(),
-                cell.getLng(),
-                cell.getTypes()
+                cell.getLng()
         );
 
         if (!placeEntities.isEmpty()) {
@@ -375,6 +378,8 @@ public class PlacesService {
 
         PlaceEntity place = getOrCreatedOrUpdatePlace(dto);
 
+        eventPublisher.publishEvent(new PlaceReindexEvent(place.getId(), "DETAILS_FETCHED"));
+
         PlaceDetailsResult details = PlaceDetailsResult.fromEntity(place);
 
         List<ReviewResult> reviews = reviewQueryRepository.findReviews(place.getId(), 0, 5);
@@ -411,6 +416,8 @@ public class PlacesService {
         placeRepo.save(place);
 
         evictPlaceCache(placeId);
+        eventPublisher.publishEvent(new PlaceReindexEvent(place.getId(), "BACKGROUND_SYNC"));
+
         log.info("Google Place Details senkronizasyonu tamamlandı: {}", placeId);
     }
 
@@ -563,24 +570,56 @@ public class PlacesService {
     }
 
     private void persistPlaces(GridEntity grid, List<PlaceResult> results) {
+        if (results == null || results.isEmpty()) {
+            log.debug("Kaydedilecek mekan bulunamadı. Grid: [{}, {}]", grid.getCenterLat(), grid.getCenterLng());
+            return;
+        }
 
         Set<String> placeIds = results.stream()
                 .map(PlaceResult::getPlace_id)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, Long> existingIds = placeRepo
-                .findIdsByPlaceIds(placeIds)
+        if (placeIds.isEmpty()) {
+            log.warn("Gelen {} mekan kaydının hiçbirinde geçerli place_id yok. Grid: [{}, {}]",
+                    results.size(), grid.getCenterLat(), grid.getCenterLng());
+            return;
+        }
+
+        Map<String, PlaceEntity> existingPlaces = placeRepo.findAllByPlaceIdIn(placeIds)
                 .stream()
-                .collect(Collectors.toMap(
-                        row -> (String) row[0],
-                        row -> (Long) row[1]
-                ));
+                .collect(Collectors.toMap(PlaceEntity::getPlaceId, p -> p, (a, b) -> a));
 
-        List<PlaceEntity> entities = results.stream()
-                .map(dto -> mapToEntity(dto, grid, existingIds))
-                .collect(Collectors.toCollection(ArrayList::new));
+        List<PlaceEntity> toSave = new ArrayList<>(results.size());
+        int updatedCount = 0;
+        int insertedCount = 0;
 
-        placeRepo.saveAll(entities);
+        for (PlaceResult dto : results) {
+            if (dto.getPlace_id() == null) {
+                continue;
+            }
+
+            PlaceEntity existing = existingPlaces.get(dto.getPlace_id());
+
+            if (existing != null) {
+                existing.setGrid(grid);
+                if (dto.getName() != null) existing.setName(dto.getName());
+                if (dto.getRating() != null) existing.setGoogleRating(dto.getRating());
+                if (dto.getUser_ratings_total() != null) existing.setGoogleReviewCount(dto.getUser_ratings_total());
+                if (dto.getVicinity() != null) existing.setVicinity(dto.getVicinity());
+                if (dto.getBusiness_status() != null) existing.setBusinessStatus(dto.getBusiness_status());
+                toSave.add(existing);
+                updatedCount++;
+            } else {
+                PlaceEntity newEntity = PlaceEntity.fromDto(dto);
+                newEntity.setGrid(grid);
+                toSave.add(newEntity);
+                insertedCount++;
+            }
+        }
+        placeRepo.saveAll(toSave);
+        log.info("Grid [{}, {}] mekan kaydı tamamlandı -> Toplam: {}, Yeni: {}, Güncellenen: {}",
+                grid.getCenterLat(), grid.getCenterLng(), toSave.size(), insertedCount, updatedCount);
     }
 
 
