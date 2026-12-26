@@ -35,25 +35,27 @@ services:
       retries: 10
     networks:
       - app-network
-  
+
   ollama:
     image: ollama/ollama:latest
     container_name: tasty_ollama
     ports:
       - "11434:11434"
+    environment:
+      - OLLAMA_KEEP_ALIVE=-1
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_KV_CACHE_TYPE=q8_0
     volumes:
       - ollama_data:/root/.ollama
     networks:
       - app-network
-
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
               count: all
-              capabilities: [gpu]
-
+              capabilities: [ gpu ]
 
   qdrant:
     image: qdrant/qdrant:latest

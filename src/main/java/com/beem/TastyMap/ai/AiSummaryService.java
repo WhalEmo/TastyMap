@@ -36,7 +36,7 @@ public class AiSummaryService {
         String combinedComments = combineComments(reviews);
 
         if (combinedComments == null) {
-            return new AiSummaryResponse(false, null);
+            return AiSummaryResponse.insufficientData();
         }
 
         String fullUrl = ollamaUrl + "/api/generate";
@@ -45,23 +45,32 @@ public class AiSummaryService {
         requestBody.put("model", modelName);
         requestBody.put("prompt", combinedComments);
         requestBody.put("stream", false);
+        requestBody.put("keep_alive", -1);
 
         Map<String, Object> options = new HashMap<>();
         options.put("temperature", 0.1);
         options.put("repeat_penalty", 1.15);
+        options.put("num_ctx", 2048);
         requestBody.put("options", options);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+
         HttpEntity<Map<String, Object>> requestEntity =
                 new HttpEntity<>(requestBody, headers);
 
         try {
+            long start = System.currentTimeMillis();
+            log.info("Ollama isteği başladı. Yorum sayısı={}, Karakter={}", reviews.size(), combinedComments.length());
+
             ResponseEntity<OllamaResponse> response = restTemplate.postForEntity(fullUrl, requestEntity, OllamaResponse.class);
+
+            long elapsedSec = (System.currentTimeMillis() - start) / 1000;
+            log.info("Ollama yanıt verdi. Süre={} saniye", elapsedSec);
 
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 String aiResult = response.getBody().response();
-                return new AiSummaryResponse(true, aiResult);
+                return AiSummaryResponse.ready(aiResult);
             }
         } catch (RestClientException e) {
             log.error("Ollama API iletişim hatası: {}", e.getMessage());
@@ -69,7 +78,7 @@ public class AiSummaryService {
             log.error("Yapay zeka özeti oluşturulurken beklenmeyen bir hata oluştu.", e);
         }
 
-        return new AiSummaryResponse(false, null);
+        return AiSummaryResponse.insufficientData();
     }
 
     private String combineComments(List<ReviewEntity> reviews) {

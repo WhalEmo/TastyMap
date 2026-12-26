@@ -4,6 +4,7 @@ import com.beem.TastyMap.BaseApiResponse;
 import com.beem.TastyMap.ai.AiOrchestratorService;
 import com.beem.TastyMap.ai.AiSummaryResponse;
 import com.beem.TastyMap.ai.AiSummaryService;
+import com.beem.TastyMap.ai.AiSummaryStatus;
 import com.beem.TastyMap.mapsReview.data.ReviewResult;
 import com.beem.TastyMap.mapsReview.data.request.SentReviewReq;
 import com.beem.TastyMap.mapsReview.data.request.UpdateReviewReq;
@@ -48,12 +49,14 @@ public class ReviewController {
     }
 
     @GetMapping("/place/{placeId}/ai-summary")
-    public ResponseEntity<AiSummaryResponse> getSummary(
-            @PathVariable String placeId
-    ) {
-        AiSummaryResponse summaryResponse = aiOrchestratorService.getCachedAiSummary(placeId);
+    public ResponseEntity<AiSummaryResponse> getPlaceAiSummary(@PathVariable String placeId) {
+        AiSummaryResponse response = aiOrchestratorService.getOrTriggerAiSummary(placeId);
 
-        return ResponseEntity.ok(summaryResponse);
+        if (response.status() == AiSummaryStatus.PROCESSING) {
+            return ResponseEntity.accepted().body(response);
+        }
+
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/send-review")

@@ -1,5 +1,6 @@
 package com.beem.TastyMap.mapsReview;
 
+import com.beem.TastyMap.ai.event.PlaceReviewsUpdatedEvent;
 import com.beem.TastyMap.exceptions.CustomExceptions;
 import com.beem.TastyMap.maps.entity.PlaceEntity;
 import com.beem.TastyMap.maps.service.PlacesService;
@@ -87,6 +88,15 @@ public class ReviewService {
     private static final int PREMIUM_LENGTH = 50;
     private static final int FALLBACK_LENGTH = 15;
 
+    public long countValidReviewsForAi(String placeId) {
+        long minTimeLimit = 0L;
+        return reviewRepo.countByPlace_PlaceIdAndTimeGreaterThanEqual(placeId, minTimeLimit);
+    }
+
+    public boolean hasEnoughReviewsForAi(String placeId) {
+        return countValidReviewsForAi(placeId) >= 4;
+    }
+
     public List<ReviewEntity> getProportionalReviewsForAi(String placeId) {
 
         long currentTimeSeconds = System.currentTimeMillis() / 1000;
@@ -125,6 +135,8 @@ public class ReviewService {
             proportionalSample.addAll(fetchWithFallback(placeId, 1.0, 2.9, minTimeLimit, negativeLimit));
         }
         Collections.shuffle(proportionalSample);
+        log.info("AI_DEBUG -> placeId={}, total={}, pos={}, neu={}, neg={}, secilenYorumSayisi={}",
+                placeId, totalRecentReviews, positiveCount, neutralCount, negativeCount, proportionalSample.size());
         return proportionalSample;
     }
 
@@ -245,6 +257,9 @@ public class ReviewService {
             if (request.getContent() != null && request.getContent().trim().length() >= 25) {
                 eventPublisher.publishEvent(new PlaceReindexEvent(place.getId(), "USER_REVIEW_ADDED"));
             }
+            if (request.getContent() != null && !request.getContent().trim().isEmpty()) {
+                eventPublisher.publishEvent(new PlaceReviewsUpdatedEvent(request.getPlaceId()));
+            }
         }
 
         return new ReviewResult(
@@ -278,6 +293,7 @@ public class ReviewService {
 
         if (review.getPlace() != null && review.getParent() == null) {
             updateTastyMapPlaceStats(review.getPlace().getId());
+            eventPublisher.publishEvent(new PlaceReviewsUpdatedEvent(review.getPlace().getPlaceId()));
         }
 
         return reviewMapper.toDeletedReviewRes();
@@ -311,6 +327,9 @@ public class ReviewService {
 
         if (review.getPlace() != null) {
             updateTastyMapPlaceStats(review.getPlace().getId());
+            if (review.getParent() == null) {
+                eventPublisher.publishEvent(new PlaceReviewsUpdatedEvent(review.getPlace().getPlaceId()));
+            }
         }
 
         List<ScoreDto> currentScoreDtos = updatedReview.getScores() != null

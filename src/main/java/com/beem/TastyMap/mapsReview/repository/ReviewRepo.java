@@ -1,6 +1,5 @@
 package com.beem.TastyMap.mapsReview.repository;
 
-import com.beem.TastyMap.mapsReview.data.ReviewResult;
 import com.beem.TastyMap.mapsReview.entity.ReviewEntity;
 import com.beem.TastyMap.mapsReview.enums.ReviewSource;
 import com.beem.TastyMap.mapsReview.enums.ReviewStatus;
@@ -19,12 +18,76 @@ import java.util.Set;
 @Repository
 public interface ReviewRepo extends JpaRepository<ReviewEntity, Long> {
 
-    long countByPlace_PlaceIdAndTimeGreaterThanEqual(String placeId, Long minTime);
-    long countByPlace_PlaceIdAndRatingGreaterThanEqualAndTimeGreaterThanEqual(String placeId, Double minRating, Long minTime);
-    long countByPlace_PlaceIdAndRatingBetweenAndTimeGreaterThanEqual(String placeId, Double minRating, Double maxRating, Long minTime);
-    long countByPlace_PlaceIdAndRatingLessThanAndTimeGreaterThanEqual(String placeId, Double maxRating, Long minTime);
+    @Query("""
+            SELECT COUNT(r) FROM ReviewEntity r
+            WHERE r.place.placeId = :placeId
+              AND r.time >= :minTime
+              AND r.status = com.beem.TastyMap.mapsReview.enums.ReviewStatus.APPROVED
+              AND r.deleted = false
+              AND r.parent IS NULL
+            """)
+    long countByPlace_PlaceIdAndTimeGreaterThanEqual(
+            @Param("placeId") String placeId,
+            @Param("minTime") Long minTime
+    );
 
-    @Query("SELECT r FROM ReviewEntity r WHERE r.place.placeId = :placeId AND r.rating >= :minRating AND r.rating <= :maxRating AND r.time >= :minTime AND LENGTH(r.text) >= :minLength ORDER BY r.likeCount DESC, r.time DESC")
+    @Query("""
+            SELECT COUNT(r) FROM ReviewEntity r
+            WHERE r.place.placeId = :placeId
+              AND r.rating >= :minRating
+              AND r.time >= :minTime
+              AND r.status = com.beem.TastyMap.mapsReview.enums.ReviewStatus.APPROVED
+              AND r.deleted = false
+              AND r.parent IS NULL
+            """)
+    long countByPlace_PlaceIdAndRatingGreaterThanEqualAndTimeGreaterThanEqual(
+            @Param("placeId") String placeId,
+            @Param("minRating") Double minRating,
+            @Param("minTime") Long minTime
+    );
+
+    @Query("""
+            SELECT COUNT(r) FROM ReviewEntity r
+            WHERE r.place.placeId = :placeId
+              AND r.rating BETWEEN :minRating AND :maxRating
+              AND r.time >= :minTime
+              AND r.status = com.beem.TastyMap.mapsReview.enums.ReviewStatus.APPROVED
+              AND r.deleted = false
+              AND r.parent IS NULL
+            """)
+    long countByPlace_PlaceIdAndRatingBetweenAndTimeGreaterThanEqual(
+            @Param("placeId") String placeId,
+            @Param("minRating") Double minRating,
+            @Param("maxRating") Double maxRating,
+            @Param("minTime") Long minTime
+    );
+
+    @Query("""
+            SELECT COUNT(r) FROM ReviewEntity r
+            WHERE r.place.placeId = :placeId
+              AND r.rating < :maxRating
+              AND r.time >= :minTime
+              AND r.status = com.beem.TastyMap.mapsReview.enums.ReviewStatus.APPROVED
+              AND r.deleted = false
+              AND r.parent IS NULL
+            """)
+    long countByPlace_PlaceIdAndRatingLessThanAndTimeGreaterThanEqual(
+            @Param("placeId") String placeId,
+            @Param("maxRating") Double maxRating,
+            @Param("minTime") Long minTime
+    );
+
+    @Query("""
+            SELECT r FROM ReviewEntity r
+            WHERE r.place.placeId = :placeId
+              AND r.rating >= :minRating AND r.rating <= :maxRating
+              AND r.time >= :minTime
+              AND LENGTH(r.text) >= :minLength
+              AND r.status = com.beem.TastyMap.mapsReview.enums.ReviewStatus.APPROVED
+              AND r.deleted = false
+              AND r.parent IS NULL
+            ORDER BY r.likeCount DESC, r.time DESC
+            """)
     List<ReviewEntity> findQualityReviewsByRatingRangeAndTime(
             @Param("placeId") String placeId,
             @Param("minRating") Double minRating,
@@ -34,7 +97,17 @@ public interface ReviewRepo extends JpaRepository<ReviewEntity, Long> {
             Pageable pageable
     );
 
-    @Query("SELECT r FROM ReviewEntity r WHERE r.place.placeId = :placeId AND r.rating >= :minRating AND r.rating <= :maxRating AND r.time >= :minTime AND LENGTH(r.text) >= :minLength AND LENGTH(r.text) < :maxLength ORDER BY r.likeCount DESC, r.time DESC")
+    @Query("""
+            SELECT r FROM ReviewEntity r
+            WHERE r.place.placeId = :placeId
+              AND r.rating >= :minRating AND r.rating <= :maxRating
+              AND r.time >= :minTime
+              AND LENGTH(r.text) >= :minLength AND LENGTH(r.text) < :maxLength
+              AND r.status = com.beem.TastyMap.mapsReview.enums.ReviewStatus.APPROVED
+              AND r.deleted = false
+              AND r.parent IS NULL
+            ORDER BY r.likeCount DESC, r.time DESC
+            """)
     List<ReviewEntity> findFallbackReviews(
             @Param("placeId") String placeId,
             @Param("minRating") Double minRating,
@@ -94,7 +167,6 @@ public interface ReviewRepo extends JpaRepository<ReviewEntity, Long> {
 
     boolean existsByPlace_PlaceIdAndSource(String placeId, ReviewSource source);
 
-
     @Query("Select r.createdAt from ReviewEntity r Where r.place.placeId = :placeId")
     Set<Long> findAllCreatedAtsByPlaceId(@Param("placeId") String placeId);
 
@@ -103,6 +175,4 @@ public interface ReviewRepo extends JpaRepository<ReviewEntity, Long> {
 
     @Query("SELECT r.time FROM ReviewEntity r WHERE r.place.id = :placeDbId AND r.time IS NOT NULL")
     Set<Long> findAllTimesByPlaceDbId(@Param("placeDbId") Long placeDbId);
-
-
 }

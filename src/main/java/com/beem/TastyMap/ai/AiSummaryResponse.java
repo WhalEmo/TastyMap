@@ -1,37 +1,16 @@
 package com.beem.TastyMap.ai;
 
-import java.io.Serial;
-import java.io.Serializable;
-
-public class AiSummaryResponse implements Serializable {
-    private boolean hasSummary;
-    private String summaryText;
-
-    @Serial
-    private static final long serialVersionUID = 1L;
-
-    public AiSummaryResponse() {
+public record AiSummaryResponse(
+        AiSummaryStatus status,
+        String summaryText
+) {
+    public static AiSummaryResponse ready(String text) {
+        return new AiSummaryResponse(AiSummaryStatus.READY, text);
     }
-
-    public AiSummaryResponse(boolean hasSummary, String summaryText) {
-        this.hasSummary = hasSummary;
-        this.summaryText = summaryText;
+    public static AiSummaryResponse processing() {
+        return new AiSummaryResponse(AiSummaryStatus.PROCESSING, null);
     }
-
-
-    public boolean isHasSummary() {
-        return hasSummary;
-    }
-
-    public void setHasSummary(boolean hasSummary) {
-        this.hasSummary = hasSummary;
-    }
-
-    public String getSummaryText() {
-        return summaryText;
-    }
-
-    public void setSummaryText(String summaryText) {
-        this.summaryText = summaryText;
+    public static AiSummaryResponse insufficientData() {
+        return new AiSummaryResponse(AiSummaryStatus.INSUFFICIENT_DATA, null);
     }
 }
