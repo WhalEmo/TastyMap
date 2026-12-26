@@ -19,6 +19,7 @@ import com.beem.TastyMap.mapsReview.enums.ReviewStatus;
 import com.beem.TastyMap.mapsReview.enums.ScoreType;
 import com.beem.TastyMap.mapsReview.repository.ReviewQueryRepository;
 import com.beem.TastyMap.mapsReview.repository.ReviewRepo;
+import com.beem.TastyMap.rag.event.PlaceReindexEvent;
 import com.beem.TastyMap.user.account.entity.UserEntity;
 import com.beem.TastyMap.user.account.repo.UserRepo;
 import com.querydsl.core.Tuple;
@@ -59,6 +60,7 @@ public class ReviewService {
     private final JPAQueryFactory queryFactory;
     private final ReviewQueryRepository reviewQueryRepository;
     private final MessageSource messageSource;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ReviewService(ReviewRepo reviewRepo,
                          PlacesService placesService,
@@ -67,8 +69,9 @@ public class ReviewService {
                          ReviewMapper reviewMapper,
                          JPAQueryFactory queryFactory,
                          ReviewQueryRepository reviewQueryRepository,
-                         MessageSource messageSource
-                         ) {
+                         MessageSource messageSource,
+                         ApplicationEventPublisher eventPublisher
+    ) {
         this.reviewRepo = reviewRepo;
         this.placesService = placesService;
         this.entityManager = entityManager;
@@ -77,6 +80,7 @@ public class ReviewService {
         this.queryFactory = queryFactory;
         this.reviewQueryRepository = reviewQueryRepository;
         this.messageSource = messageSource;
+        this.eventPublisher = eventPublisher;
     }
     private static final int AI_SAMPLE_SIZE = 25;
     private static final long TWO_YEARS_IN_SECONDS = 2L * 365 * 24 * 60 * 60;
@@ -237,6 +241,10 @@ public class ReviewService {
 
         if (request.getParentId() == null) {
             updateTastyMapPlaceStats(place.getId());
+
+            if (request.getContent() != null && request.getContent().trim().length() >= 25) {
+                eventPublisher.publishEvent(new PlaceReindexEvent(place.getId(), "USER_REVIEW_ADDED"));
+            }
         }
 
         return new ReviewResult(
@@ -249,6 +257,7 @@ public class ReviewService {
                 entity.getSource(),
                 entity.getParent() != null ? entity.getParent().getId() : null,
                 entity.getLikeCount(),
+                entity.getTime(),
                 entity.getCreatedAt(),
                 entity.getUpdateAt(),
                 scoreDto
@@ -322,6 +331,7 @@ public class ReviewService {
                 updatedReview.getSource(),
                 updatedReview.getParent() != null ? updatedReview.getParent().getId() : null,
                 updatedReview.getLikeCount(),
+                updatedReview.getTime(),
                 updatedReview.getCreatedAt(),
                 updatedReview.getUpdateAt(),
                 currentScoreDtos

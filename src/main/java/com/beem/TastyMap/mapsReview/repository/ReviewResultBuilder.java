@@ -17,13 +17,14 @@ public class ReviewResultBuilder {
     private final ReviewSource source;
     private final Long parentId;
     private final Integer likeCount;
+    private final Long time;
     private final Long createdAt;
     private final Long updateAt;
     private final List<ScoreDto> scores = new ArrayList<>();
 
     public ReviewResultBuilder(Long id, Long userId, String name, String userProfile, double rating,
                                String content, ReviewSource source, Long parentId,
-                               Integer likeCount, Long createdAt, Long updateAt) {
+                               Integer likeCount, Long time, Long createdAt, Long updateAt) {
         this.id = id;
         this.userId = userId;
         this.name = name;
@@ -33,6 +34,7 @@ public class ReviewResultBuilder {
         this.source = source;
         this.parentId = parentId;
         this.likeCount = likeCount;
+        this.time = time;
         this.createdAt = createdAt;
         this.updateAt = updateAt;
     }
@@ -54,6 +56,7 @@ public class ReviewResultBuilder {
                 source,
                 parentId,
                 likeCount,
+                time,
                 createdAt,
                 updateAt,
                 scores

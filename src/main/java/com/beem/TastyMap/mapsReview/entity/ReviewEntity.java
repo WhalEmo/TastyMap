@@ -77,6 +77,7 @@ public class ReviewEntity {
     @PrePersist
     public void onCreate(){
         if(createdAt == null) createdAt = System.currentTimeMillis();
+        if (time == null) time = createdAt / 1000L;
         if(source == null) source = ReviewSource.GOOGLE;
         if(status == null) status = ReviewStatus.APPROVED;
         if(source == ReviewSource.INTERNAL) {
@@ -127,6 +128,10 @@ public class ReviewEntity {
         this.user = user;
         this.parent = parent;
         this.status = status;
+
+        long now = System.currentTimeMillis();
+        this.createdAt = now;
+        this.time = now / 1000L;
     }
 
     public Long getId() {

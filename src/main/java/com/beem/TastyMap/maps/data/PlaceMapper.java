@@ -5,7 +5,8 @@ import com.beem.TastyMap.maps.data.geojson.FeatureCollection;
 import com.beem.TastyMap.maps.data.geojson.Geometry;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Component
 public class PlaceMapper {
@@ -26,9 +27,7 @@ public class PlaceMapper {
             feature.addProperty("rating", place.getRating());
             feature.addProperty("status", place.getBusiness_status());
 
-            if (place.getTypes() != null && !place.getTypes().isEmpty()) {
-                feature.addProperty("category", place.getTypes().get(0));
-            }
+            feature.addProperty("category", resolvePrimaryCategory(place.getTypes()));
             feature.addProperty("min_zoom", calculateMinZoom(place));
             feature.addProperty("priority", (place.getRating() != null ? place.getRating() : 0));
 
@@ -45,6 +44,32 @@ public class PlaceMapper {
         if (rating >= 4.0) return 12;
         if (rating >= 3.0) return 14;
         return 15;
+    }
+
+    private String resolvePrimaryCategory(Collection<String> types) {
+        if (types == null || types.isEmpty()) {
+            return "restaurant";
+        }
+
+        Set<String> normalized = types.stream()
+                .filter(Objects::nonNull)
+                .map(t -> t.trim().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+
+        if (normalized.contains("bakery")) {
+            return "bakery";
+        }
+        if (normalized.contains("cafe")) {
+            return "cafe";
+        }
+        if (normalized.contains("restaurant")
+                || normalized.contains("meal_takeaway")
+                || normalized.contains("meal_delivery")
+                || normalized.contains("food")) {
+            return "restaurant";
+        }
+
+        return "default";
     }
 
 }

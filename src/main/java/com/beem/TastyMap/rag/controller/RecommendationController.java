@@ -79,8 +79,10 @@ public class RecommendationController {
     }
 
     @PostMapping("/admin/reindex-all")
-    public ResponseEntity<String> reindexAllPlaces() {
-        service.indexAllPlacesFromOurDb();
+    public ResponseEntity<String> reindexAllPlaces(
+            @RequestParam(defaultValue = "0") Long startAfterId
+    ) {
+        service.indexAllPlacesFromOurDb(startAfterId);
         return ResponseEntity.ok("Veritabanındaki tüm mekanların Qdrant toplu indeksleme (batch) işlemi başlatıldı.");
     }
 

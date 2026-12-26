@@ -178,7 +178,8 @@ public class ScanabilityProperties {
     public static class Settlement {
 
         private boolean enabled = true;
-        private String resourcePath = "scanability/settlement-mask.png";
+        private String urbanPolygonsResourcePath = "scanability/urban-polygons.bin";
+        private String settlementsResourcePath = "scanability/settlements.bin";
         private double skipThreshold = 0.05;
         private double allowThreshold = 0.20;
         private long remoteSkipTtlSeconds = 259_200L;
@@ -195,13 +196,23 @@ public class ScanabilityProperties {
             this.enabled = enabled;
         }
 
-        public String getResourcePath() {
-            return resourcePath;
+        public String getUrbanPolygonsResourcePath() {
+            return urbanPolygonsResourcePath;
         }
 
-        public void setResourcePath(String resourcePath) {
-            if (resourcePath != null && !resourcePath.isBlank()) {
-                this.resourcePath = resourcePath.trim();
+        public void setUrbanPolygonsResourcePath(String urbanPolygonsResourcePath) {
+            if (urbanPolygonsResourcePath != null && !urbanPolygonsResourcePath.isBlank()) {
+                this.urbanPolygonsResourcePath = urbanPolygonsResourcePath.trim();
+            }
+        }
+
+        public String getSettlementsResourcePath() {
+            return settlementsResourcePath;
+        }
+
+        public void setSettlementsResourcePath(String settlementsResourcePath) {
+            if (settlementsResourcePath != null && !settlementsResourcePath.isBlank()) {
+                this.settlementsResourcePath = settlementsResourcePath.trim();
             }
         }
 

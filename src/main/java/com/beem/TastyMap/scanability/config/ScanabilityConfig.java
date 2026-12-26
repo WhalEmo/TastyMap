@@ -2,8 +2,8 @@ package com.beem.TastyMap.scanability.config;
 
 import com.beem.TastyMap.scanability.cache.InMemoryScanDecisionCache;
 import com.beem.TastyMap.scanability.cache.PngLandMaskAdapter;
-import com.beem.TastyMap.scanability.cache.PngSettlementMaskAdapter;
 import com.beem.TastyMap.scanability.cache.ScanDecisionCachePort;
+import com.beem.TastyMap.scanability.cache.VectorSettlementMaskAdapter;
 import com.beem.TastyMap.scanability.port.LandMaskPort;
 import com.beem.TastyMap.scanability.port.SettlementMaskPort;
 import org.slf4j.Logger;
@@ -79,24 +79,32 @@ public class ScanabilityConfig {
     public SettlementMaskPort settlementMaskPort(ScanabilityProperties properties) {
         ScanabilityProperties.Settlement config = properties.getSettlement();
         try {
-            return new PngSettlementMaskAdapter(config.getResourcePath());
+            return new VectorSettlementMaskAdapter(
+                    config.getUrbanPolygonsResourcePath(),
+                    config.getSettlementsResourcePath()
+            );
         } catch (Exception ex) {
             if (config.isFailOpenOnLoadError()) {
                 log.error(
-                        "Failed to load settlement mask PNG from classpath '{}'. Disabling SettlementMaskPort "
-                                + "(fail-open mode) because tastymap.scanability.settlement.fail-open-on-load-error=true. "
-                                + "Place a valid equirectangular grayscale PNG at src/main/resources/{}.",
-                        config.getResourcePath(),
-                        config.getResourcePath(),
+                        "Failed to load vector settlement mask binaries from classpath ('{}', '{}'). "
+                                + "Disabling SettlementMaskPort (fail-open mode) because "
+                                + "tastymap.scanability.settlement.fail-open-on-load-error=true. "
+                                + "Ensure src/main/resources/{} and src/main/resources/{} exist and are valid.",
+                        config.getUrbanPolygonsResourcePath(),
+                        config.getSettlementsResourcePath(),
+                        config.getUrbanPolygonsResourcePath(),
+                        config.getSettlementsResourcePath(),
                         ex
                 );
                 return null;
             }
 
             log.error(
-                    "Failed to load settlement mask PNG from classpath '{}' and fail-open is disabled "
-                            + "(tastymap.scanability.settlement.fail-open-on-load-error=false). Aborting startup.",
-                    config.getResourcePath(),
+                    "Failed to load vector settlement mask binaries from classpath ('{}', '{}') and fail-open is "
+                            + "disabled (tastymap.scanability.settlement.fail-open-on-load-error=false). "
+                            + "Aborting startup.",
+                    config.getUrbanPolygonsResourcePath(),
+                    config.getSettlementsResourcePath(),
                     ex
             );
             throw ex instanceof RuntimeException runtimeEx

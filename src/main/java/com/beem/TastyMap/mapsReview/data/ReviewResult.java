@@ -16,6 +16,7 @@ public record ReviewResult(
         ReviewSource source,
         Long parentId,
         Integer likeCount,
+        Long time,
         Long createdAt,
         Long updateAt,
         List<ScoreDto> scores
